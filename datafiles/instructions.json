@@ -187046,12 +187046,12 @@
     },
     "operands": [
       {
-        "operand_type": "gpr32",
+        "operand_type": "gpr64",
         "encoding": "modrm_rm",
-        "element_type": "uint32",
-        "width16": 4,
-        "width32": 4,
-        "width64": 4
+        "element_type": "uint64",
+        "width16": 8,
+        "width32": 8,
+        "width64": 8
       }
     ],
     "meta_info": {
@@ -187075,12 +187075,12 @@
     },
     "operands": [
       {
-        "operand_type": "gpr32",
+        "operand_type": "gpr64",
         "encoding": "modrm_rm",
-        "element_type": "uint32",
-        "width16": 4,
-        "width32": 4,
-        "width64": 4
+        "element_type": "uint64",
+        "width16": 8,
+        "width32": 8,
+        "width64": 8
       }
     ],
     "meta_info": {
