@@ -1612,6 +1612,14 @@
     ]
   },
   {
+    "name": "retf",
+    "string": "retf"
+  },
+  {
+    "name": "retfq",
+    "string": "retfq"
+  },
+  {
     "name": "short",
     "string": " short"
   },
