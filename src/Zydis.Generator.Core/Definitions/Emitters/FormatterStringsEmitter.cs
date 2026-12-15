@@ -110,8 +110,7 @@ internal static class FormatterStringsEmitter
             TokenType.Typecast;
     }
 
-    // The conversion of ZydisStringAppendShortCase and ZydisFormatterBufferAppendPredefinedCase in zydis, which
-    // changes `a` to `z` alone.
+    // The conversion of ZydisStringAppendShortCase in zydis, which changes `a` to `z` alone.
     private static string ToUpperAscii(string value)
     {
         return string.Create(value.Length, value, static (span, source) =>
