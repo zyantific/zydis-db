@@ -18,20 +18,19 @@ internal static class FormatterStringsEmitter
         var declarationWriter = DeclarationWriter.Create(writer, false);
         foreach (var definition in registry.Definitions)
         {
-            await EmitDefinitionAsync(writer, declarationWriter, definition).ConfigureAwait(false);
+            EmitDefinition(declarationWriter, definition);
 
             var upperCaseVariant = CreateUpperCaseVariant(definition);
             if (upperCaseVariant != null)
             {
-                await EmitDefinitionAsync(writer, declarationWriter, upperCaseVariant).ConfigureAwait(false);
+                EmitDefinition(declarationWriter, upperCaseVariant);
             }
         }
 
         await writer.WriteLineAsync("#pragma pack(pop)").ConfigureAwait(false);
     }
 
-    private static async Task EmitDefinitionAsync(StreamWriter writer, DeclarationWriter declarationWriter,
-        FormatterStringDefinition definition)
+    private static void EmitDefinition(DeclarationWriter declarationWriter, FormatterStringDefinition definition)
     {
         var cName = definition.Name.ToUpperInvariant();
         var fullString = definition.FullString;
@@ -77,16 +76,15 @@ internal static class FormatterStringsEmitter
             }
             tokenListWriter.EndList();
             initializerListWriter.EndList();
-            declarationWriter.EndDeclaration();
-            await writer.WriteLineAsync().ConfigureAwait(false);
+            declarationWriter.EndDeclaration().WriteNewline();
             if (!definition.SkipPointerDefinition)
             {
                 declarationWriter.BeginDeclaration("static const", "ZydisPredefinedToken* const", $"TOK_{cName}")
                     .WriteInitializerExpression($"(const ZydisPredefinedToken* const)&TOK_DATA_{cName}")
-                    .EndDeclaration();
-                await writer.WriteLineAsync().ConfigureAwait(false);
+                    .EndDeclaration()
+                    .WriteNewline();
             }
-            await writer.WriteLineAsync().ConfigureAwait(false);
+            declarationWriter.WriteNewline();
         }
     }
 
