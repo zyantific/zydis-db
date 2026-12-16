@@ -128,6 +128,70 @@ public sealed class FormatterFormRegistryTests
     }
 
     [Fact]
+    public void HasOperandSizeFlag_HiddenOperandThatFollowsTheSize_SetsTheFlagWhereTheTextShowsNoSize()
+    {
+        var ret = Definition("ret", [Stack()]);
+        var nop = Definition("nop", []);
+        var pushRegister = Definition("push", [Operand(OperandType.GPR16_32_64), Stack()]);
+        var pushMemory = Definition("push", [Mem(2, 4, 8), Stack()]);
+
+        var forms = Derive(ret, nop, pushRegister, pushMemory);
+
+        Assert.True(forms.HasOperandSizeFlag(Syntax.Intel, ret));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, nop));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, pushRegister));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, pushMemory));
+    }
+
+    [Fact]
+    public void HasOperandSizeFlag_RowsThatOperandSizeTellsApart_ShareTheFlagWhereNoWordNamesTheSize()
+    {
+        var fnstenv16 = Definition("fnstenv", [Mem(14)], filters: [("operand_size", "16")]);
+        var fnstenv32 = Definition("fnstenv", [Mem(28)], filters: [("operand_size", "!16")]);
+        var fxyz16 = Definition("fxyz", [Mem(2)], filters: [("operand_size", "16")]);
+        var fxyz32 = Definition("fxyz", [Mem(4)], filters: [("operand_size", "!16")]);
+
+        var forms = Derive(fnstenv16, fnstenv32, fxyz16, fxyz32);
+
+        Assert.True(forms.HasOperandSizeFlag(Syntax.Intel, fnstenv16));
+        Assert.True(forms.HasOperandSizeFlag(Syntax.Intel, fnstenv32));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, fxyz16));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, fxyz32));
+    }
+
+    [Fact]
+    public void HasOperandSizeFlag_MapOfTheRow_DecidesWhether66HChangesTheSize()
+    {
+        var one = Definition("one", [Stack()], opsizeMap: OperandSizeMap.Force64, filters: [("mode", "64")]);
+        var two = Definition("two", [Stack()], opsizeMap: OperandSizeMap.Default64, filters: [("mode", "64")]);
+        var three = Definition("three", [Stack()], opsizeMap: OperandSizeMap.Default64,
+            filters: [("mode", "64"), ("rex_w", "1")]);
+
+        var forms = Derive(one, two, three);
+
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, one));
+        Assert.True(forms.HasOperandSizeFlag(Syntax.Intel, two));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, three));
+    }
+
+    [Fact]
+    public void HasOperandSizeFlag_ScalingRegisterOfOneSizeAtBothOperandSizes_SetsNoFlag()
+    {
+        var register = new InstructionOperand
+        {
+            Type = OperandType.GPR32_32_64,
+            Width16 = 4,
+            Width32 = 4,
+            Width64 = 8
+        };
+        var bextr = Definition("bextr", [register], InstructionEncoding.XOP);
+
+        var forms = Derive(bextr);
+
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, bextr));
+    }
+
+    [Fact]
     public void Initialize_RowWithTwoMemoryOperands_Throws()
     {
         var pair = Definition("pair", [Mem(4), Mem(4)]);
@@ -206,6 +270,18 @@ public sealed class FormatterFormRegistryTests
             Width16 = width16,
             Width32 = width32,
             Width64 = width64
+        };
+    }
+
+    private static InstructionOperand Stack()
+    {
+        return new InstructionOperand
+        {
+            Type = OperandType.ImplicitMem,
+            IsVisible = false,
+            Width16 = 2,
+            Width32 = 4,
+            Width64 = 8
         };
     }
 

@@ -55,6 +55,7 @@ internal sealed class FormatterFormRegistry
             : InstructionDefinitionTableComparer.Instance.Compare(x, y));
 
     private readonly Dictionary<Syntax, SortedSet<InstructionDefinition>> _neededRows = [];
+    private readonly Dictionary<Syntax, SortedSet<InstructionDefinition>> _flaggedRows = [];
 
     public void Initialize(DefinitionRegistry definitions, IEnumerable<SyntaxDefinition> syntaxes)
     {
@@ -79,12 +80,84 @@ internal sealed class FormatterFormRegistry
         foreach (var syntax in syntaxes)
         {
             _neededRows.Add(syntax.Syntax, neededRows);
+
+            if (syntax.PrefixKeywords is not null)
+            {
+                _flaggedRows.Add(syntax.Syntax,
+                    GetFlaggedRows(definitions, instances, neededRows, syntax.TypecastSizes));
+            }
         }
     }
 
     public SizeDecision GetSizeDecision(Syntax syntax, InstructionDefinition row)
     {
         return _neededRows[syntax].Contains(row) ? SizeDecision.Needed : SizeDecision.Implied;
+    }
+
+    /// <summary>
+    /// Whether a 66H prefix changes what the row does in a machine mode while the text of the syntax stays the same.
+    /// </summary>
+    public bool HasOperandSizeFlag(Syntax syntax, InstructionDefinition row)
+    {
+        return _flaggedRows[syntax].Contains(row);
+    }
+
+    private static SortedSet<InstructionDefinition> GetFlaggedRows(DefinitionRegistry definitions,
+        List<Instance> instances, SortedSet<InstructionDefinition> neededRows, IReadOnlyList<int> typecastSizes)
+    {
+        // The text of the syntax holds the size of the memory operand where the syntax writes it.
+        string GetSyntaxText(Instance instance)
+        {
+            return instance.MemorySize is { } size && typecastSizes.Contains(size) && neededRows.Contains(instance.Row)
+                ? $"{instance.Text} {size}"
+                : instance.Text;
+        }
+
+        // The states 0, 2 and 4 carry no prefix, and 1, 3 and 5 carry 66H without REX.W in the same machine modes.
+        var withoutPrefix = instances
+            .Where(instance => instance.State is 0 or 2 or 4)
+            .ToLookup(GetSyntaxText);
+
+        var flaggedRows = new SortedSet<InstructionDefinition>(RowComparer);
+        foreach (var instance in instances.Where(instance => instance.State is 1 or 3 or 5))
+        {
+            var changesSilently = withoutPrefix[GetSyntaxText(instance)].Any(other =>
+                other.OperandSize != instance.OperandSize &&
+                (ReferenceEquals(other.Row, instance.Row)
+                    ? HasOperandThatFollows(instance.Row, other.OperandSize, instance.OperandSize)
+                    : AreSplitByOperandSize(definitions, instance.Row, other.Row)));
+
+            if (changesSilently)
+            {
+                flaggedRows.Add(instance.Row);
+            }
+        }
+
+        return flaggedRows;
+    }
+
+    // Hidden operands count, since they carry what a 66H prefix changes on the stack and in the registers.
+    private static bool HasOperandThatFollows(InstructionDefinition row, int operandSize, int otherOperandSize)
+    {
+        return (row.Operands ?? []).Any(operand =>
+            GetWidth(operand, operandSize) != GetWidth(operand, otherOperandSize) ||
+            GetClass(operand, operandSize) != GetClass(operand, otherOperandSize));
+    }
+
+    private static bool AreSplitByOperandSize(DefinitionRegistry definitions, InstructionDefinition row,
+        InstructionDefinition otherRow)
+    {
+        var values = GetOperandSizeFilters(definitions, row);
+        var otherValues = GetOperandSizeFilters(definitions, otherRow);
+
+        return !values.Contains(null) && !otherValues.Contains(null) && !values.SetEquals(otherValues);
+    }
+
+    private static HashSet<DecisionNodeIndex?> GetOperandSizeFilters(DefinitionRegistry definitions,
+        InstructionDefinition row)
+    {
+        return [.. definitions.GetMergedDefinitions(row)
+            .Select(definition => definition.GetDecisionNodeIndex(OperandSizeNode.NodeDefinition.Instance))];
     }
 
     private static IEnumerable<Instance> CreateInstances(InstructionDefinition row,
