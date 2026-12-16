@@ -36,6 +36,11 @@ internal enum SizeSource
 internal sealed partial record NameTemplate(
     string Text, string Prefix, SizeSource? Source, string? Set, string Suffix, SyntaxDefinition Origin)
 {
+    /// <summary>
+    /// The name without the letters of the placeholder.
+    /// </summary>
+    public string Bare => Prefix + Suffix;
+
     public static NameTemplate Parse(string text, SyntaxDefinition origin, InstructionDefinition row)
     {
         var match = TemplatePattern().Match(text);

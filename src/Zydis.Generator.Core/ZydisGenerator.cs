@@ -31,6 +31,7 @@ public sealed class ZydisGenerator
     private readonly FormatterStringsRegistry _formatterStringsRegistry = new();
     private readonly List<SyntaxDefinition> _syntaxes = [];
     private readonly FormatterFormRegistry _formatterFormRegistry = new();
+    private readonly MnemonicNameRegistry _mnemonicNameRegistry = new();
 
     /// <summary>
     /// The variable-position construction statistics from the most recent <see cref="ReadDefinitionsAsync"/>;
@@ -86,6 +87,7 @@ public sealed class ZydisGenerator
 
         _formatterStringsRegistry.AddPrefixKeywords(_syntaxes);
         _formatterFormRegistry.Initialize(_definitionRegistry, _syntaxes);
+        _mnemonicNameRegistry.Initialize(_definitionRegistry, _formatterFormRegistry, _syntaxes);
     }
 
     public async Task GenerateDataTablesAsync(string outputDirectory, CancellationToken cancellationToken = default)
@@ -136,39 +138,49 @@ public sealed class ZydisGenerator
 
         await RelativeInfoEmitter.EmitAsync(relativeInfoWriter, _relativeInfoRegistry).ConfigureAwait(false);
 
-        async Task GenerateEnum(string enumName, string prefix, bool useInternalStringType, IEnumerable<string> items, string invalidValue)
+        async Task GenerateEnum(string enumName, string prefix, IEnumerable<string> items, string invalidValue)
         {
             var emitter = new EnumEmitter(enumName, prefix, new SortedSet<string>(items).Prepend(invalidValue));
             await using var enumDefWriter = CreateWriter(Path.Combine(generatedIncludePath, $"Enum{enumName}.h"));
             await emitter.EmitDefinitionAsync(enumDefWriter).ConfigureAwait(false);
             await using var enumStringsWriter = CreateWriter(Path.Combine(generatedSourcesPath, $"Enum{enumName}.inc"));
-            await emitter.EmitStringsAsync(enumStringsWriter, useInternalStringType).ConfigureAwait(false);
+            await emitter.EmitStringsAsync(enumStringsWriter).ConfigureAwait(false);
         }
-        await GenerateEnum(
-            "Mnemonic",
-            "MNEMONIC",
-            true,
-            _definitionRegistry.Select(definition => definition.Mnemonic),
-            "invalid"
-        ).ConfigureAwait(false);
+
+        // The names of the mnemonics come from the name registry, which orders the enum.
+        var mnemonicEmitter = new EnumEmitter("Mnemonic", "MNEMONIC", _mnemonicNameRegistry.Mnemonics);
+        await using (var mnemonicWriter = CreateWriter(Path.Combine(generatedIncludePath, "EnumMnemonic.h")))
+        {
+            await mnemonicEmitter.EmitDefinitionAsync(mnemonicWriter).ConfigureAwait(false);
+        }
+
+        await using (var mnemonicNamesWriter = CreateWriter(Path.Combine(generatedSourcesPath, "EnumMnemonic.inc")))
+        {
+            await MnemonicNamesEmitter.EmitNamesAsync(mnemonicNamesWriter, _mnemonicNameRegistry).ConfigureAwait(false);
+        }
+
+        await using (var formatterMnemonicsWriter =
+            CreateWriter(Path.Combine(generatedSourcesPath, "FormatterMnemonics.inc")))
+        {
+            await MnemonicNamesEmitter.EmitFormatterTablesAsync(formatterMnemonicsWriter, _mnemonicNameRegistry)
+                .ConfigureAwait(false);
+        }
+
         await GenerateEnum(
             "InstructionCategory",
             "CATEGORY",
-            false,
             _definitionRegistry.Select(definition => definition.MetaInfo.Category),
             "INVALID"
         ).ConfigureAwait(false);
         await GenerateEnum(
             "ISASet",
             "ISA_SET",
-            false,
             _definitionRegistry.Select(definition => definition.MetaInfo.IsaSet),
             "INVALID"
         ).ConfigureAwait(false);
         await GenerateEnum(
             "ISAExt",
             "ISA_EXT",
-            false,
             _definitionRegistry.Select(definition => definition.MetaInfo.IsaExtension),
             "INVALID"
         ).ConfigureAwait(false);

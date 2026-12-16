@@ -32,46 +32,15 @@ typedef enum Zydis{enumName}_
 }} Zydis{enumName};").ConfigureAwait(false);
     }
 
-    public async Task EmitStringsAsync(StreamWriter writer, bool useInternalStringType)
+    public async Task EmitStringsAsync(StreamWriter writer)
     {
-        string ShortStringName(int index)
-        {
-            return $"{enumName.ToUpperInvariant()}_VALUE_{index}";
-        }
-
-        var index = 0;
-        if (useInternalStringType)
-        {
-            var valueDeclarationWriter = new DeclarationWriter(writer, false);
-            foreach (var item in items)
-            {
-                valueDeclarationWriter
-                    .WriteZydisShortStringDefinition(ShortStringName(index), item)
-                    .WriteNewline();
-                index++;
-            }
-            valueDeclarationWriter.WriteNewline();
-        }
-
         var tableDeclarationWriter = new DeclarationWriter(writer, true);
         tableDeclarationWriter
-            .BeginDeclaration(
-                "static const",
-                useInternalStringType ? "ZydisShortString*" : "char*",
-                $"STR_{enumName.ToUpperInvariant()}[]");
+            .BeginDeclaration("static const", "char*", $"STR_{enumName.ToUpperInvariant()}[]");
         var initializerListWriter = tableDeclarationWriter.WriteInitializerList().BeginList();
-        index = 0;
         foreach (var item in items)
         {
-            if (useInternalStringType)
-            {
-                initializerListWriter.WriteZydisShortStringReference(ShortStringName(index));
-            }
-            else
-            {
-                initializerListWriter.WriteString(item);
-            }
-            index++;
+            initializerListWriter.WriteString(item);
         }
         initializerListWriter.EndList();
         tableDeclarationWriter.EndDeclaration();

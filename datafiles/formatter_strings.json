@@ -1109,14 +1109,6 @@
     ]
   },
   {
-    "name": "far",
-    "string": " far"
-  },
-  {
-    "name": "far_att",
-    "string": "l"
-  },
-  {
     "name": "immediate",
     "tokens": [
       {
@@ -1612,20 +1604,8 @@
     ]
   },
   {
-    "name": "retf",
-    "string": "retf"
-  },
-  {
-    "name": "retfq",
-    "string": "retfq"
-  },
-  {
     "name": "short",
     "string": " short"
-  },
-  {
-    "name": "size_8_att",
-    "string": "b"
   },
   {
     "name": "size_8_intel",
@@ -1639,10 +1619,6 @@
         "type": "whitespace"
       }
     ]
-  },
-  {
-    "name": "size_16_att",
-    "string": "w"
   },
   {
     "name": "size_16_intel",
@@ -1669,10 +1645,6 @@
         "type": "whitespace"
       }
     ]
-  },
-  {
-    "name": "size_32_att",
-    "string": "l"
   },
   {
     "name": "size_32_intel",
@@ -1714,10 +1686,6 @@
     ]
   },
   {
-    "name": "size_64_att",
-    "string": "q"
-  },
-  {
     "name": "size_64_intel",
     "tokens": [
       {
@@ -1757,10 +1725,6 @@
     ]
   },
   {
-    "name": "size_128_att",
-    "string": "x"
-  },
-  {
     "name": "size_128_intel",
     "tokens": [
       {
@@ -1774,10 +1738,6 @@
     ]
   },
   {
-    "name": "size_256_att",
-    "string": "y"
-  },
-  {
     "name": "size_256_intel",
     "tokens": [
       {
@@ -1789,10 +1749,6 @@
         "type": "whitespace"
       }
     ]
-  },
-  {
-    "name": "size_512_att",
-    "string": "z"
   },
   {
     "name": "size_512_intel",

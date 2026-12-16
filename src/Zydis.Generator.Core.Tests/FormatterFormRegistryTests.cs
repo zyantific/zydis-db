@@ -211,10 +211,11 @@ public sealed class FormatterFormRegistryTests
                 Keywords = new Dictionary<Syntax, IReadOnlyList<SyntaxKeyword>> { [Syntax.Intel] = [SyntaxKeyword.Osz] }
             });
 
-        var forms = Derive(push, pushf);
+        var forms = Derive(out var names, push, pushf);
 
         Assert.True(forms.HasOperandSizeFlag(Syntax.Intel, push));
         Assert.False(forms.HasOperandSizeFlag(Syntax.Masm, push));
+        Assert.Equal(["push", "pushd", "pushw"], GetNames(names, Syntax.Masm, push));
         Assert.True(forms.HasOperandSizeFlag(Syntax.Intel, pushf));
         Assert.False(forms.HasOperandSizeFlag(Syntax.Masm, pushf));
     }
@@ -225,11 +226,101 @@ public sealed class FormatterFormRegistryTests
         var ret = Definition("ret", [Stack()], opsizeMap: OperandSizeMap.Force64, filters: [("mode", "!64")]);
         var jz = Definition("jz", [Rel(2, 4, 4)], filters: [("mode", "!64")]);
 
-        var forms = Derive(ret, jz);
+        var forms = Derive(out var names, ret, jz);
 
         Assert.Equal(SizeDecision.Defaulted, forms.GetSizeDecision(Syntax.Att, ret));
         Assert.False(forms.HasOperandSizeFlag(Syntax.Att, ret));
+        Assert.Equal(["ret", "retl", "retw"], GetNames(names, Syntax.Att, ret));
         Assert.True(forms.HasOperandSizeFlag(Syntax.Att, jz));
+        Assert.Equal(["jz"], GetNames(names, Syntax.Att, jz));
+    }
+
+    [Fact]
+    public void Initialize_NameFromTheParent_KeepsTheLettersOfTheParent()
+    {
+        var ret = Definition("ret", [Stack()], opsizeMap: OperandSizeMap.Force64);
+        var retf = Definition("ret", [Stack(), Stack()], annotation: Names(Syntax.Intel, "retf{sz:osz}"));
+
+        Derive(out var names, ret, retf);
+
+        Assert.Equal(["retf", "retfq"], GetNames(names, Syntax.Masm, retf));
+    }
+
+    [Fact]
+    public void Initialize_RowsOfAMnemonicThatWritesTheSize_ShareOneDerivedRecord()
+    {
+        var incRegister = Definition("inc", [Operand(OperandType.GPR16_32_64)]);
+        var incMemory = Definition("inc", [Mem(2, 4, 8)]);
+
+        Derive(out var names, incRegister, incMemory);
+
+        var record = GetRecord(names, Syntax.Att, incMemory);
+        Assert.Same(record, GetRecord(names, Syntax.Att, incRegister));
+        Assert.Equal(MnemonicSelector.Memory, record.Selector);
+        Assert.Equal(["inc", "inc", "incw", "incl", "incq", "inc", "inc", "inc", "inc"], record.Names);
+    }
+
+    [Fact]
+    public void Initialize_KeywordFlag_StandsForItsPrefixInTheNames()
+    {
+        var ljmp = Definition("jmp", [Mem(4, 6, 10)], annotation: new AnnotationSyntax
+        {
+            Names = new Dictionary<Syntax, string> { [Syntax.Att] = "ljmp{sz:prefix_osz}" },
+            Keywords = new Dictionary<Syntax, IReadOnlyList<SyntaxKeyword>> { [Syntax.Att] = [SyntaxKeyword.RexW] }
+        });
+
+        Derive(out var names, ljmp);
+
+        Assert.Equal(["ljmp", "ljmpl", "ljmpw"], GetNames(names, Syntax.Att, ljmp));
+    }
+
+    [Fact]
+    public void Initialize_DerivedName_TakesTheLetterSetOfItsMemoryOperand()
+    {
+        var broadcast = new InstructionEvexInfo
+        {
+            TupleType = EvexTupleType.FV,
+            Functionality = EvexFunctionality.BC,
+            ElementSize = EvexElementSize.E64
+        };
+
+        var fild = Definition("fild", [Mem(2, ElementType.INT16)], category: "X87_ALU");
+        var vcvtpd2ps = Definition("vcvtpd2ps", [Operand(OperandType.XMM), Mem(0)], InstructionEncoding.EVEX,
+            filters: [("vector_length", "128")], evex: broadcast, isaSet: "AVX512F_128");
+
+        Derive(out var names,
+            fild,
+            Definition("fild", [Mem(4, ElementType.INT32)], category: "X87_ALU"),
+            Definition("fild", [Mem(8, ElementType.INT64)], category: "X87_ALU"),
+            vcvtpd2ps,
+            Definition("vcvtpd2ps", [Operand(OperandType.XMM), Mem(0)], InstructionEncoding.EVEX,
+                filters: [("vector_length", "256")], evex: broadcast, isaSet: "AVX512F_256"));
+
+        Assert.Equal(["fild", "fildl", "fildll", "filds"], GetNames(names, Syntax.Att, fild));
+        Assert.Equal(["vcvtpd2ps", "vcvtpd2psx", "vcvtpd2psy"], GetNames(names, Syntax.Att, vcvtpd2ps));
+    }
+
+    [Fact]
+    public void Initialize_SourcesOfTheOperandAndAddressSize_GiveTheirOwnLetters()
+    {
+        var lret = Definition("ret", [Stack(), Stack()], filters: [("mode", "64")],
+            annotation: Names(Syntax.Att, "lret{sz:osz}"));
+        var call = Definition("call", [Rel(2, 4, 4), Stack()], opsizeMap: OperandSizeMap.Default64,
+            annotation: Names(Syntax.Att, "call{sz:prefix_osz}"));
+        var mov = Definition("mov", [Operand(OperandType.ImplicitReg), Moffs(1)], filters: [("rex_w", "0")],
+            annotation: Names(Syntax.Att, "mov{sz:asz:abs}"));
+
+        Derive(out var names, lret, call, mov);
+
+        var lretRecord = GetRecord(names, Syntax.Att, lret);
+        var callRecord = GetRecord(names, Syntax.Att, call);
+        var movRecord = GetRecord(names, Syntax.Att, mov);
+        Assert.Equal(MnemonicSelector.Osz, lretRecord.Selector);
+        Assert.Equal(["lret", "lretw", "lretl", "lretq"], lretRecord.Names);
+        Assert.Equal(MnemonicSelector.OszPrefix, callRecord.Selector);
+        Assert.Equal(["call", "callw", "calll", "call"], callRecord.Names);
+        Assert.Equal(MnemonicSelector.Asz, movRecord.Selector);
+        Assert.Equal(["mov", "mov", "mov", "movabs"], movRecord.Names);
     }
 
     [Fact]
@@ -278,6 +369,12 @@ public sealed class FormatterFormRegistryTests
 
     private static FormatterFormRegistry Derive(params InstructionDefinition[] definitions)
     {
+        return Derive(out _, definitions);
+    }
+
+    private static FormatterFormRegistry Derive(out MnemonicNameRegistry names,
+        params InstructionDefinition[] definitions)
+    {
         var registry = new DefinitionRegistry();
         foreach (var definition in definitions)
         {
@@ -286,14 +383,34 @@ public sealed class FormatterFormRegistryTests
 
         var forms = new FormatterFormRegistry();
         forms.Initialize(registry, TestSyntaxes.All);
+        names = new MnemonicNameRegistry();
+        names.Initialize(registry, forms, TestSyntaxes.All);
         return forms;
+    }
+
+    // The names of the row in the syntax: the one name of its mnemonic, or the names in the slots of the record of
+    // its template, which stands at the first record of the mnemonic plus the template number of the row.
+    private static string[] GetNames(MnemonicNameRegistry names, Syntax syntax, InstructionDefinition row)
+    {
+        var entry = names.Tables[syntax][names.Mnemonics.ToList().IndexOf(row.Mnemonic)];
+        return entry.Name is { } name
+            ? [name]
+            : [.. names.Records[entry.Record + names.GetTemplateNumber(row)].Names
+                .Distinct()
+                .Order(StringComparer.Ordinal)];
+    }
+
+    private static MnemonicRecord GetRecord(MnemonicNameRegistry names, Syntax syntax, InstructionDefinition row)
+    {
+        var entry = names.Tables[syntax][names.Mnemonics.ToList().IndexOf(row.Mnemonic)];
+        return names.Records[entry.Record + names.GetTemplateNumber(row)];
     }
 
     private static InstructionDefinition Definition(
         string mnemonic, IReadOnlyList<InstructionOperand> operands,
         InstructionEncoding encoding = InstructionEncoding.Default, OperandSizeMap opsizeMap = OperandSizeMap.Default,
         (string Key, string Value)[]? filters = null, InstructionEvexInfo? evex = null, string isaSet = "",
-        AnnotationSyntax? annotation = null)
+        AnnotationSyntax? annotation = null, string category = "")
     {
         return new InstructionDefinition
         {
@@ -304,7 +421,7 @@ public sealed class FormatterFormRegistryTests
             Operands = operands,
             Pattern = filters?.ToDictionary(f => f.Key, f => JsonStringElement(f.Value)),
             Evex = evex,
-            MetaInfo = new InstructionMetaInfo { IsaSet = isaSet },
+            MetaInfo = new InstructionMetaInfo { Category = category, IsaSet = isaSet },
             Annotations = annotation is null ? null : [annotation]
         };
     }
@@ -327,6 +444,29 @@ public sealed class FormatterFormRegistryTests
             Width16 = width16,
             Width32 = width32,
             Width64 = width64
+        };
+    }
+
+    private static InstructionOperand Mem(int bytes, ElementType elementType)
+    {
+        return new InstructionOperand
+        {
+            Type = OperandType.MEM,
+            ElementType = elementType,
+            Width16 = bytes,
+            Width32 = bytes,
+            Width64 = bytes
+        };
+    }
+
+    private static InstructionOperand Moffs(int bytes)
+    {
+        return new InstructionOperand
+        {
+            Type = OperandType.MOFFS,
+            Width16 = bytes,
+            Width32 = bytes,
+            Width64 = bytes
         };
     }
 

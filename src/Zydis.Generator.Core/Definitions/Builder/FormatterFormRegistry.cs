@@ -30,6 +30,12 @@ internal enum SizeDecision
 }
 
 /// <summary>
+/// A name of a row in a syntax, with the size whose letters the placeholder of its template writes in it, or null
+/// where the name carries no letters of a size.
+/// </summary>
+internal readonly record struct RowName(int? Size, string Name);
+
+/// <summary>
 /// Derives for each row of the definition tables and each row of <c>syntaxes.json</c> what the formatter of the syntax
 /// needs beyond the mnemonic and the operands to tell the row apart.
 /// </summary>
@@ -72,6 +78,8 @@ internal sealed class FormatterFormRegistry
     private readonly Dictionary<Syntax, SortedDictionary<InstructionDefinition, SizeDecision>> _decisions = [];
     private readonly Dictionary<Syntax, SortedSet<InstructionDefinition>> _operandSizeFlags = [];
     private readonly Dictionary<Syntax, SortedSet<InstructionDefinition>> _rexWFlags = [];
+    private readonly Dictionary<Syntax, SortedDictionary<InstructionDefinition, NameTemplate>> _templates = [];
+    private readonly Dictionary<Syntax, SortedDictionary<InstructionDefinition, IReadOnlyList<RowName>>> _names = [];
 
     public void Initialize(DefinitionRegistry definitions, IEnumerable<SyntaxDefinition> syntaxes)
     {
@@ -162,6 +170,22 @@ internal sealed class FormatterFormRegistry
                 }
             }
 
+            // 6. A syntax that derives letters gives each row without a name of its own the template
+            //    <mnemonic>{sz} where such a row of its mnemonic writes a size.
+            if (syntax.DeriveSizeLetters)
+            {
+                var derivedRows = rows
+                    .Where(row => templates[row.Row] is null)
+                    .GroupBy(row => row.Row.Mnemonic, StringComparer.Ordinal)
+                    .Where(group => group.Any(row => decisions.ContainsKey(row.Row)))
+                    .SelectMany(group => group);
+
+                foreach (var (row, _) in derivedRows)
+                {
+                    templates[row] = NameTemplate.Parse($"{row.Mnemonic}{{sz}}", syntax, row);
+                }
+            }
+
             if (parent is null)
             {
                 _decisions.Add(syntax.Syntax, decisions);
@@ -172,6 +196,18 @@ internal sealed class FormatterFormRegistry
                 _operandSizeFlags.Add(syntax.Syntax, operandSizeFlags);
                 _rexWFlags.Add(syntax.Syntax, rexWFlags);
             }
+
+            var syntaxTemplates = new SortedDictionary<InstructionDefinition, NameTemplate>(RowComparer);
+            foreach (var (row, template) in templates)
+            {
+                if (template is not null)
+                {
+                    syntaxTemplates.Add(row, template);
+                }
+            }
+
+            _templates.Add(syntax.Syntax, syntaxTemplates);
+            _names.Add(syntax.Syntax, GetNames(syntaxInstances, templates, decisions, operandSizeFlags, rexWFlags));
         }
     }
 
@@ -181,6 +217,22 @@ internal sealed class FormatterFormRegistry
     public static bool HasDefaultOperandSize64(InstructionDefinition row)
     {
         return OperandSizeMaps[(int)row.OpsizeMap][4] is 64;
+    }
+
+    /// <summary>
+    /// The name template of the row in the syntax, or null where the syntax prints the mnemonic of the row.
+    /// </summary>
+    public NameTemplate? GetTemplate(Syntax syntax, InstructionDefinition row)
+    {
+        return _templates[syntax].GetValueOrDefault(row);
+    }
+
+    /// <summary>
+    /// The distinct names of the row in the syntax at its instances.
+    /// </summary>
+    public IReadOnlyList<RowName> GetNames(Syntax syntax, InstructionDefinition row)
+    {
+        return _names[syntax][row];
     }
 
     public SizeDecision GetSizeDecision(Syntax syntax, InstructionDefinition row)
@@ -309,6 +361,56 @@ internal sealed class FormatterFormRegistry
         }
 
         return operand.Width32 is 0 or >= 16 ? "vector" : "general";
+    }
+
+    private static SortedDictionary<InstructionDefinition, IReadOnlyList<RowName>> GetNames(
+        List<SyntaxInstance> syntaxInstances, Dictionary<InstructionDefinition, NameTemplate?> templates,
+        SortedDictionary<InstructionDefinition, SizeDecision> decisions,
+        SortedSet<InstructionDefinition> operandSizeFlags, SortedSet<InstructionDefinition> rexWFlags)
+    {
+        var names = new SortedDictionary<InstructionDefinition, IReadOnlyList<RowName>>(RowComparer);
+        foreach (var group in syntaxInstances.GroupBy(instance => instance.Instance.Row))
+        {
+            var row = group.Key;
+            names.Add(row, templates[row] is { } template
+                ? [.. group.Select(instance => GetName(instance, template, decisions.GetValueOrDefault(row),
+                    operandSizeFlags.Contains(row), rexWFlags.Contains(row))).Distinct()]
+                : [new RowName(null, row.Mnemonic)]);
+        }
+
+        return names;
+    }
+
+    // A keyword stands for its prefix, so an instance under a prefix that the syntax prints as a keyword takes the
+    // name of the instance without the prefix.
+    private static RowName GetName(SyntaxInstance syntaxInstance, NameTemplate template, SizeDecision decision,
+        bool hasOperandSizeFlag, bool hasRexWFlag)
+    {
+        var instance = syntaxInstance.Instance;
+        var isKeyword = (hasOperandSizeFlag && instance.State.Has66 && !instance.State.HasRexW) ||
+                        (hasRexWFlag && instance.State.HasRexW);
+        var operandSize = isKeyword ? instance.DefaultOperandSize : instance.OperandSize;
+
+        // The size of the memory operand counts where the text writes it.
+        var memorySize = decision is SizeDecision.Needed ||
+                         (decision is SizeDecision.Defaulted && operandSize != instance.DefaultOperandSize)
+            ? GetMemorySize(instance, operandSize)
+            : null;
+        var size = GetPlaceholderSize(template, instance, syntaxInstance.AddressSize, operandSize, memorySize);
+
+        return new RowName(size, Expand(template, instance.Row, size));
+    }
+
+    // The size of the memory operand at an operand size, or the operand size of a form without a memory operand.
+    private static int? GetMemorySize(Instance instance, int operandSize)
+    {
+        if (GetMemoryOperand(instance.Row) is not { } operand)
+        {
+            return operandSize;
+        }
+
+        var width = GetWidth(operand, operandSize);
+        return operandSize != instance.OperandSize && width is not 0 ? width * 8 : instance.MemorySize;
     }
 
     private static SortedDictionary<InstructionDefinition, SizeDecision> GetDecisions(
