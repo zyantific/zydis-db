@@ -193,7 +193,7 @@ public sealed class ZydisGenerator
 
         await using var formatterFormsWriter = CreateWriter(Path.Combine(generatedSourcesPath, "FormatterForms.inc"));
         await FormatterFormsEmitter.EmitFormTableAsync(formatterFormsWriter, _definitionRegistry, _formatterFormRegistry,
-            _syntaxes).ConfigureAwait(false);
+            _mnemonicNameRegistry, _syntaxes).ConfigureAwait(false);
     }
 
     private StreamWriter CreateWriter(string path)

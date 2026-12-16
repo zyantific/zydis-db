@@ -59,10 +59,13 @@ internal static class FormatterFormsEmitter
     }
 
     public static async Task EmitFormTableAsync(StreamWriter writer, DefinitionRegistry definitionRegistry,
-        FormatterFormRegistry formRegistry, IEnumerable<SyntaxDefinition> syntaxes)
+        FormatterFormRegistry formRegistry, MnemonicNameRegistry nameRegistry, IEnumerable<SyntaxDefinition> syntaxes)
     {
         var orderedSyntaxes = syntaxes.OrderBy(syntax => syntax.Syntax).ToList();
 
+        await writer.WriteLineAsync($"#define ZYDIS_FORM_TEMPLATE_COUNT {nameRegistry.TemplateCount}")
+            .ConfigureAwait(false);
+        await writer.WriteLineAsync().ConfigureAwait(false);
         await writer.WriteLineAsync("const ZydisFormatterForm FORMATTER_FORMS[] =").ConfigureAwait(false);
         await writer.WriteLineAsync("{").ConfigureAwait(false);
 
@@ -75,7 +78,9 @@ internal static class FormatterFormsEmitter
 
             foreach (var row in definitionRegistry[encoding])
             {
-                var arguments = orderedSyntaxes.SelectMany(syntax => GetArguments(formRegistry, syntax, row));
+                var arguments = orderedSyntaxes.SelectMany(syntax => GetArguments(formRegistry, syntax, row))
+                    .Prepend(Flag(FormatterFormRegistry.HasDefaultOperandSize64(row)))
+                    .Prepend($"{nameRegistry.GetTemplateNumber(row)}");
                 await writer.WriteLineAsync(
                     $"    /* {row.Mnemonic} */ ZYDIS_FORMATTER_FORM({string.Join(", ", arguments)}),")
                     .ConfigureAwait(false);
