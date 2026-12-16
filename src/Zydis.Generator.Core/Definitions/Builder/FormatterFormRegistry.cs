@@ -45,7 +45,17 @@ internal sealed class FormatterFormRegistry
         [32, 32, 32, 32, 64, 64, 64, 64]
     ];
 
-    private static readonly int[] Modes = [16, 16, 32, 32, 64, 64, 64, 64];
+    private static readonly PrefixState[] States =
+    [
+        new(16, false, false),
+        new(16, true, false),
+        new(32, false, false),
+        new(32, true, false),
+        new(64, false, false),
+        new(64, true, false),
+        new(64, false, true),
+        new(64, true, true)
+    ];
 
     // InstructionDefinitionTableComparer leaves out the encoding, since the registry keeps one set of rows per table,
     // and the sets of this class hold the rows of all tables.
@@ -60,21 +70,16 @@ internal sealed class FormatterFormRegistry
     public void Initialize(DefinitionRegistry definitions, IEnumerable<SyntaxDefinition> syntaxes)
     {
         var instances = Enum.GetValues<InstructionEncoding>()
-            .SelectMany(encoding => definitions[encoding])
-            .SelectMany(row => CreateInstances(row, definitions.GetMergedDefinitions(row)))
+            .SelectMany(definitions.GetRows)
+            .SelectMany(row => CreateInstances(row.Row, row.Definitions))
             .ToList();
-
-        var ambiguousTexts = instances
-            .Where(instance => instance.MemorySize is not null)
-            .GroupBy(instance => instance.Text)
-            .Where(group => group.Select(instance => instance.MemorySize).Distinct().Count() > 1)
-            .Select(group => group.Key)
-            .ToHashSet();
 
         var neededRows = new SortedSet<InstructionDefinition>(
             instances
-                .Where(instance => instance.MemorySize is not null && ambiguousTexts.Contains(instance.Text))
-                .Select(instance => instance.Row),
+                .Where(instance => instance.MemorySize is not null)
+                .GroupBy(instance => instance.Text)
+                .Where(group => group.Select(instance => instance.MemorySize).Distinct().Count() > 1)
+                .SelectMany(group => group.Select(instance => instance.Row)),
             RowComparer);
 
         foreach (var syntax in syntaxes)
@@ -83,8 +88,7 @@ internal sealed class FormatterFormRegistry
 
             if (syntax.PrefixKeywords is not null)
             {
-                _flaggedRows.Add(syntax.Syntax,
-                    GetFlaggedRows(definitions, instances, neededRows, syntax.TypecastSizes));
+                _flaggedRows.Add(syntax.Syntax, GetFlaggedRows(instances, neededRows, syntax.TypecastSizes));
             }
         }
     }
@@ -102,8 +106,8 @@ internal sealed class FormatterFormRegistry
         return _flaggedRows[syntax].Contains(row);
     }
 
-    private static SortedSet<InstructionDefinition> GetFlaggedRows(DefinitionRegistry definitions,
-        List<Instance> instances, SortedSet<InstructionDefinition> neededRows, IReadOnlyList<int> typecastSizes)
+    private static SortedSet<InstructionDefinition> GetFlaggedRows(List<Instance> instances,
+        SortedSet<InstructionDefinition> neededRows, IReadOnlyList<int> typecastSizes)
     {
         // The text of the syntax holds the size of the memory operand where the syntax writes it.
         string GetSyntaxText(Instance instance)
@@ -113,19 +117,18 @@ internal sealed class FormatterFormRegistry
                 : instance.Text;
         }
 
-        // The states 0, 2 and 4 carry no prefix, and 1, 3 and 5 carry 66H without REX.W in the same machine modes.
         var withoutPrefix = instances
-            .Where(instance => instance.State is 0 or 2 or 4)
+            .Where(instance => !instance.State.Has66 && !instance.State.HasRexW)
             .ToLookup(GetSyntaxText);
 
         var flaggedRows = new SortedSet<InstructionDefinition>(RowComparer);
-        foreach (var instance in instances.Where(instance => instance.State is 1 or 3 or 5))
+        foreach (var instance in instances.Where(instance => instance.State.Has66 && !instance.State.HasRexW))
         {
             var changesSilently = withoutPrefix[GetSyntaxText(instance)].Any(other =>
                 other.OperandSize != instance.OperandSize &&
                 (ReferenceEquals(other.Row, instance.Row)
                     ? HasOperandThatFollows(instance.Row, other.OperandSize, instance.OperandSize)
-                    : AreSplitByOperandSize(definitions, instance.Row, other.Row)));
+                    : AreSplitByOperandSize(instance.OperandSizeFilters, other.OperandSizeFilters)));
 
             if (changesSilently)
             {
@@ -144,20 +147,10 @@ internal sealed class FormatterFormRegistry
             GetClass(operand, operandSize) != GetClass(operand, otherOperandSize));
     }
 
-    private static bool AreSplitByOperandSize(DefinitionRegistry definitions, InstructionDefinition row,
-        InstructionDefinition otherRow)
+    private static bool AreSplitByOperandSize(HashSet<DecisionNodeIndex?> values,
+        HashSet<DecisionNodeIndex?> otherValues)
     {
-        var values = GetOperandSizeFilters(definitions, row);
-        var otherValues = GetOperandSizeFilters(definitions, otherRow);
-
         return !values.Contains(null) && !otherValues.Contains(null) && !values.SetEquals(otherValues);
-    }
-
-    private static HashSet<DecisionNodeIndex?> GetOperandSizeFilters(DefinitionRegistry definitions,
-        InstructionDefinition row)
-    {
-        return [.. definitions.GetMergedDefinitions(row)
-            .Select(definition => definition.GetDecisionNodeIndex(OperandSizeNode.NodeDefinition.Instance))];
     }
 
     private static IEnumerable<Instance> CreateInstances(InstructionDefinition row,
@@ -178,33 +171,36 @@ internal sealed class FormatterFormRegistry
         }
 
         var memoryOperand = memoryOperands.FirstOrDefault();
+        HashSet<DecisionNodeIndex?> operandSizeFilters = [.. definitions
+            .Select(definition => definition.GetDecisionNodeIndex(OperandSizeNode.NodeDefinition.Instance))];
         var hasInstance = false;
 
         foreach (var definition in definitions)
         {
-            for (var state = 0; state < Modes.Length; ++state)
+            for (var column = 0; column < States.Length; ++column)
             {
-                if (!Admits(definition, state))
+                var state = States[column];
+                if (!Admits(definition, state, OperandSizeMaps[0][column]))
                 {
                     continue;
                 }
 
                 hasInstance = true;
-                var operandSize = OperandSizeMaps[(int)row.OpsizeMap][state];
+                var operandSize = OperandSizeMaps[(int)row.OpsizeMap][column];
                 var table = row.Encoding is InstructionEncoding.MVEX ? "mvex" : "x86";
-                var text = $"{table} {Modes[state]} {row.Mnemonic}" +
+                var text = $"{table} {state.Mode} {row.Mnemonic}" +
                            string.Concat(visibleOperands.Select(operand => " " + GetClass(operand, operandSize)));
 
                 if (memoryOperand is null)
                 {
-                    yield return new Instance(row, state, operandSize, text, null);
+                    yield return new Instance(row, operandSizeFilters, state, operandSize, text, null);
                     continue;
                 }
 
                 var width = GetWidth(memoryOperand, operandSize);
                 if (width is not 0)
                 {
-                    yield return new Instance(row, state, operandSize, text, width * 8);
+                    yield return new Instance(row, operandSizeFilters, state, operandSize, text, width * 8);
                     continue;
                 }
 
@@ -217,13 +213,13 @@ internal sealed class FormatterFormRegistry
                         _ => 4
                     };
 
-                    yield return new Instance(row, state, operandSize, text, size);
+                    yield return new Instance(row, operandSizeFilters, state, operandSize, text, size);
 
                     if (evex.Functionality is EvexFunctionality.BC)
                     {
                         var elementSize = GetElementSize(evex.ElementSize);
-                        yield return new Instance(row, state, operandSize, $"{text} 1to{size / elementSize}",
-                            elementSize);
+                        yield return new Instance(row, operandSizeFilters, state, operandSize,
+                            $"{text} 1to{size / elementSize}", elementSize);
                     }
 
                     continue;
@@ -233,7 +229,7 @@ internal sealed class FormatterFormRegistry
                 // counts as one size, which differs from each size in bits.
                 if (row.Encoding is InstructionEncoding.MVEX || row.MetaInfo.Category is "AMX_TILE")
                 {
-                    yield return new Instance(row, state, operandSize, text, 0);
+                    yield return new Instance(row, operandSizeFilters, state, operandSize, text, 0);
                     continue;
                 }
 
@@ -255,27 +251,17 @@ internal sealed class FormatterFormRegistry
 
     // The filter operand_size compares its value with the first line of the map table, as
     // ZydisNodeHandlerOperandSize in zydis does.
-    private static bool Admits(InstructionDefinition definition, int state)
+    private static bool Admits(InstructionDefinition definition, PrefixState state, int defaultOperandSize)
     {
-        return Admits(definition, ModeNode.NodeDefinition.Instance, GetSlot(Modes[state])) &&
-               Admits(definition, OperandSizeNode.NodeDefinition.Instance, GetSlot(OperandSizeMaps[0][state])) &&
-               Admits(definition, RexWNode.NodeDefinition.Instance, state >= 6 ? 1 : 0);
+        return Admits(definition, ModeNode.NodeDefinition.Instance, $"{state.Mode}") &&
+               Admits(definition, OperandSizeNode.NodeDefinition.Instance, $"{defaultOperandSize}") &&
+               Admits(definition, RexWNode.NodeDefinition.Instance, state.HasRexW ? "1" : "0");
     }
 
-    private static bool Admits(InstructionDefinition definition, DecisionNodeDefinition filter, int slot)
+    private static bool Admits(InstructionDefinition definition, DecisionNodeDefinition filter, string slot)
     {
-        return definition.GetDecisionNodeIndex(filter) is not { } index || ((index.Index == slot) != index.IsNegated);
-    }
-
-    private static int GetSlot(int size)
-    {
-        return size switch
-        {
-            16 => 0,
-            32 => 1,
-            64 => 2,
-            _ => throw new ArgumentOutOfRangeException(nameof(size), size, null)
-        };
+        return definition.GetDecisionNodeIndex(filter) is not { } index ||
+               ((index.Index == filter.ParseSlotIndex(slot).Index) != index.IsNegated);
     }
 
     private static string GetClass(InstructionOperand operand, int operandSize)
@@ -346,5 +332,11 @@ internal sealed class FormatterFormRegistry
     /// A row at one of the eight prefix states that one of its definitions admits.
     /// </summary>
     private readonly record struct Instance(
-        InstructionDefinition Row, int State, int OperandSize, string Text, int? MemorySize);
+        InstructionDefinition Row, HashSet<DecisionNodeIndex?> OperandSizeFilters, PrefixState State, int OperandSize,
+        string Text, int? MemorySize);
+
+    /// <summary>
+    /// The machine mode and the prefixes of a column of <see cref="OperandSizeMaps"/>.
+    /// </summary>
+    private readonly record struct PrefixState(int Mode, bool Has66, bool HasRexW);
 }

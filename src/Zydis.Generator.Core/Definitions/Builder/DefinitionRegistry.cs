@@ -45,11 +45,14 @@ internal sealed class DefinitionRegistry : IEnumerable<InstructionDefinition>
     }
 
     /// <summary>
-    /// Returns the definitions that the row of <paramref name="row"/> stands for, in the order of their insertion.
+    /// Returns each row of the table of <paramref name="encoding"/> with the definitions that it stands for, in the
+    /// order of their insertion.
     /// </summary>
-    public IReadOnlyList<InstructionDefinition> GetMergedDefinitions(InstructionDefinition row)
+    public IEnumerable<(InstructionDefinition Row, IReadOnlyList<InstructionDefinition> Definitions)> GetRows(
+        InstructionEncoding encoding)
     {
-        return _encodingInstructions[row.Encoding][row];
+        return _encodingInstructions.GetValueOrDefault(encoding, Empty)
+            .Select(pair => (pair.Key, (IReadOnlyList<InstructionDefinition>)pair.Value));
     }
 
     /// <summary>
