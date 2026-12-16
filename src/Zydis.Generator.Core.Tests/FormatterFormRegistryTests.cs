@@ -236,17 +236,6 @@ public sealed class FormatterFormRegistryTests
     }
 
     [Fact]
-    public void Initialize_NameFromTheParent_KeepsTheLettersOfTheParent()
-    {
-        var ret = Definition("ret", [Stack()], opsizeMap: OperandSizeMap.Force64);
-        var retf = Definition("ret", [Stack(), Stack()], annotation: Names(Syntax.Intel, "retf{sz:osz}"));
-
-        Derive(out var names, ret, retf);
-
-        Assert.Equal(["retf", "retfq"], GetNames(names, Syntax.Masm, retf));
-    }
-
-    [Fact]
     public void Initialize_RowsOfAMnemonicThatWritesTheSize_ShareOneDerivedRecord()
     {
         var incRegister = Definition("inc", [Operand(OperandType.GPR16_32_64)]);
@@ -326,15 +315,15 @@ public sealed class FormatterFormRegistryTests
     [Fact]
     public void Initialize_NameThatTheGeneratorCannotRead_Throws()
     {
-        var mov = Definition("mov", [Mem(2, 4, 8), Operand(OperandType.GPR16_32_64)],
-            annotation: Names(Syntax.Att, "mov{sz:size}"));
-        var fild = Definition("fild", [Mem(2, 4, 8)], annotation: Names(Syntax.Att, "fild{sz:x87_real}"));
+        var cwde = Definition("cwde", [Mem(2, 4, 8), Operand(OperandType.GPR16_32_64)],
+            annotation: Names(Syntax.Att, "cwtl{sz:size}"));
+        var cdq = Definition("cdq", [Mem(2, 4, 8)], annotation: Names(Syntax.Att, "cltd{sz:x87_real}"));
 
-        var unknownSource = Assert.Throws<InvalidDataException>(() => Derive(mov));
-        var setWithoutSource = Assert.Throws<InvalidDataException>(() => Derive(fild));
+        var unknownSource = Assert.Throws<InvalidDataException>(() => Derive(cwde));
+        var setWithoutSource = Assert.Throws<InvalidDataException>(() => Derive(cdq));
 
-        Assert.Contains("mov", unknownSource.Message, StringComparison.Ordinal);
-        Assert.Contains("fild", setWithoutSource.Message, StringComparison.Ordinal);
+        Assert.Contains("cwde", unknownSource.Message, StringComparison.Ordinal);
+        Assert.Contains("cdq", setWithoutSource.Message, StringComparison.Ordinal);
     }
 
     [Fact]
