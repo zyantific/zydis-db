@@ -21,7 +21,7 @@ public sealed class FormatterFormsEmitterTests
     {
         Syntax = Syntax.Intel,
         TypecastSizes = [8, 16, 32, 48, 64, 80, 128, 256, 512],
-        PrefixKeywords = new SyntaxPrefixKeywords { Osz16 = "data16", Osz32 = "data32" }
+        PrefixKeywords = new SyntaxPrefixKeywords { Osz16 = "data16", Osz32 = "data32", RexW = "rex64" }
     };
 
     [Fact]

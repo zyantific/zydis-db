@@ -26,7 +26,7 @@ public sealed record SyntaxDefinition
 }
 
 /// <summary>
-/// The keywords that a syntax prints for a 66H prefix that selects the operand size.
+/// The keywords that a syntax prints for a 66H prefix that selects the operand size and for a REX.W prefix.
 /// </summary>
 public sealed record SyntaxPrefixKeywords
 {
@@ -41,4 +41,10 @@ public sealed record SyntaxPrefixKeywords
     /// </summary>
     [JsonPropertyName("osz32")]
     public required string Osz32 { get; init; }
+
+    /// <summary>
+    /// The keyword for a REX.W prefix.
+    /// </summary>
+    [JsonPropertyName("rex_w")]
+    public required string RexW { get; init; }
 }

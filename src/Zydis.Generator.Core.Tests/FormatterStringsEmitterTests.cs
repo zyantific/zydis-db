@@ -67,7 +67,7 @@ public class FormatterStringsEmitterTests
             {
                 Syntax = Syntax.Intel,
                 TypecastSizes = [8, 16, 32, 48, 64, 80, 128, 256, 512],
-                PrefixKeywords = new SyntaxPrefixKeywords { Osz16 = "data16", Osz32 = "data32" }
+                PrefixKeywords = new SyntaxPrefixKeywords { Osz16 = "data16", Osz32 = "data32", RexW = "rex64" }
             }
         ]);
 
@@ -79,6 +79,7 @@ public class FormatterStringsEmitterTests
             text);
         Assert.Contains("""ZYDIS_MAKE_SHORTSTRING(PREF_OSZ16_INTEL_UPPER, "DATA16 ");""", text);
         Assert.Contains("""ZYDIS_MAKE_SHORTSTRING(PREF_OSZ32_INTEL, "data32 ");""", text);
+        Assert.Contains("""ZYDIS_MAKE_SHORTSTRING(PREF_REX_W_INTEL, "rex64 ");""", text);
     }
 
     private static async Task<string> EmitTextAsync(params FormatterStringDefinition[] definitions)

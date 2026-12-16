@@ -118,7 +118,30 @@ internal sealed class InstructionDefinitionTableComparer :
             x => x.Compare(x => x.PrefixFlags),
             x => x.Compare(x => x.ExceptionClass),
             x => x.Compare(x => x.Flags),
-            x => x.Compare(x => x.Cpl)
+            x => x.Compare(x => x.Cpl),
+            x => x.Compare(GetSyntaxKey, string.CompareOrdinal)
         );
+    }
+
+    // The key lists the entries of each map of the annotation in the order of their syntaxes, so two definitions
+    // compare equal on it exactly where their annotations hold the same entries.
+    private static string? GetSyntaxKey(InstructionDefinition definition)
+    {
+        if (definition.GetAnnotation<AnnotationSyntax>() is not { } annotation)
+        {
+            return null;
+        }
+
+        return string.Join(';',
+            GetEntries(annotation.Names, name => name),
+            GetEntries(annotation.Keywords, keywords => string.Join(',', keywords)),
+            GetEntries(annotation.OperandOrder, order => $"{order}"));
+    }
+
+    private static string GetEntries<TValue>(IReadOnlyDictionary<Syntax, TValue>? map, Func<TValue, string> format)
+    {
+        return string.Join(' ', (map ?? new Dictionary<Syntax, TValue>())
+            .OrderBy(entry => entry.Key)
+            .Select(entry => $"{entry.Key}={format(entry.Value)}"));
     }
 }
