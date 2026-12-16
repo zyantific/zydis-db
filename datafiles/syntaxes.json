@@ -2,10 +2,39 @@
   {
     "syntax": "intel",
     "typecast_sizes": [8, 16, 32, 48, 64, 80, 128, 256, 512],
+    "size_letters": {
+      "general": { "64": "q" }
+    },
     "prefix_keywords": {
       "osz16": "data16",
       "osz32": "data32",
       "rex_w": "rex64"
+    }
+  },
+  {
+    "syntax": "att",
+    "operand_order": "reversed",
+    "derive_size_letters": true,
+    "size_letters": {
+      "abs": { "64": "abs" },
+      "dword_source": { "16": "xd", "32": "xd", "64": "lq" },
+      "general": { "8": "b", "16": "w", "32": "l", "64": "q" },
+      "vector": { "128": "x", "256": "y", "512": "z" },
+      "word_source": { "16": "xw", "32": "wl", "64": "wq" },
+      "x87_integer": { "16": "s", "32": "l", "64": "ll" },
+      "x87_real": { "32": "s", "64": "l", "80": "t" }
+    },
+    "prefix_keywords": {
+      "osz16": "data16",
+      "osz32": "data32",
+      "rex_w": "rex64"
+    }
+  },
+  {
+    "syntax": "masm",
+    "parent": "intel",
+    "size_letters": {
+      "general": { "16": "w", "32": "d" }
     }
   }
 ]

@@ -17,13 +17,6 @@ namespace Zydis.Generator.Core.Tests;
 
 public sealed class FormatterFormsEmitterTests
 {
-    private static readonly SyntaxDefinition IntelSyntax = new()
-    {
-        Syntax = Syntax.Intel,
-        TypecastSizes = [8, 16, 32, 48, 64, 80, 128, 256, 512],
-        PrefixKeywords = new SyntaxPrefixKeywords { Osz16 = "data16", Osz32 = "data32", RexW = "rex64" }
-    };
-
     [Fact]
     public async Task Emit_RowsOfEachTable_StandAtTheirFormNumbers()
     {
@@ -40,24 +33,24 @@ public sealed class FormatterFormsEmitterTests
         registry.InsertDefinition(Definition("kkk", [], InstructionEncoding.MVEX));
 
         var forms = new FormatterFormRegistry();
-        forms.Initialize(registry, [IntelSyntax]);
+        forms.Initialize(registry, [TestSyntaxes.Intel]);
 
         var formNumbers = await EmitTextAsync(writer => FormatterFormsEmitter.EmitFormNumbersAsync(writer, registry));
         var formTable = await EmitTextAsync(writer =>
-            FormatterFormsEmitter.EmitFormTableAsync(writer, registry, forms, [IntelSyntax]));
+            FormatterFormsEmitter.EmitFormTableAsync(writer, registry, forms, [TestSyntaxes.Intel]));
 
         Assert.Contains("#define ZYDIS_FORM_COUNT_LEGACY 1\n", formNumbers, StringComparison.Ordinal);
         Assert.Contains(
-            "    /* zzz */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_TRUE),\n" +
-            "    /* ddd */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE),\n" +
-            "    /* xxx */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE),\n" +
-            "    /* aaa */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE),\n" +
-            "    /* aaa */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_NEEDED, ZYAN_FALSE),\n" +
+            "    /* zzz */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_TRUE, ZYAN_FALSE),\n" +
+            "    /* ddd */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE, ZYAN_FALSE),\n" +
+            "    /* xxx */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE, ZYAN_FALSE),\n" +
+            "    /* aaa */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE, ZYAN_FALSE),\n" +
+            "    /* aaa */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_NEEDED, ZYAN_FALSE, ZYAN_FALSE),\n" +
             "#ifndef ZYDIS_DISABLE_AVX512\n" +
-            "    /* mmm */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE),\n" +
+            "    /* mmm */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE, ZYAN_FALSE),\n" +
             "#endif\n" +
             "#ifndef ZYDIS_DISABLE_KNC\n" +
-            "    /* kkk */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE),\n" +
+            "    /* kkk */ ZYDIS_FORMATTER_FORM(ZYDIS_FORM_SIZE_IMPLIED, ZYAN_FALSE, ZYAN_FALSE),\n" +
             "#endif\n",
             formTable, StringComparison.Ordinal);
     }

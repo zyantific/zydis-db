@@ -90,16 +90,35 @@ internal static class FormatterFormsEmitter
         await writer.WriteLineAsync("};").ConfigureAwait(false);
     }
 
+    // The arguments of each syntax row: the size decision of a row without a parent, the two keyword flags of a row
+    // with prefix keywords, its own or those of its parent, and the order flag of a row with an operand order.
     private static IEnumerable<string> GetArguments(FormatterFormRegistry formRegistry, SyntaxDefinition syntax,
         InstructionDefinition row)
     {
-        yield return formRegistry.GetSizeDecision(syntax.Syntax, row) is SizeDecision.Needed
-            ? "ZYDIS_FORM_SIZE_NEEDED"
-            : "ZYDIS_FORM_SIZE_IMPLIED";
-
-        if (syntax.PrefixKeywords is not null)
+        if (syntax.Parent is null)
         {
-            yield return formRegistry.HasOperandSizeFlag(syntax.Syntax, row) ? "ZYAN_TRUE" : "ZYAN_FALSE";
+            yield return formRegistry.GetSizeDecision(syntax.Syntax, row) switch
+            {
+                SizeDecision.Needed => "ZYDIS_FORM_SIZE_NEEDED",
+                SizeDecision.Defaulted => "ZYDIS_FORM_SIZE_DEFAULTED",
+                _ => "ZYDIS_FORM_SIZE_IMPLIED"
+            };
         }
+
+        if (formRegistry.HasKeywords(syntax.Syntax))
+        {
+            yield return Flag(formRegistry.HasOperandSizeFlag(syntax.Syntax, row));
+            yield return Flag(formRegistry.HasRexWFlag(syntax.Syntax, row));
+        }
+
+        if (syntax.OperandOrder is not null)
+        {
+            yield return Flag(row.GetAnnotation<AnnotationSyntax>()?.OperandOrder?.ContainsKey(syntax.Syntax) is true);
+        }
+    }
+
+    private static string Flag(bool value)
+    {
+        return value ? "ZYAN_TRUE" : "ZYAN_FALSE";
     }
 }

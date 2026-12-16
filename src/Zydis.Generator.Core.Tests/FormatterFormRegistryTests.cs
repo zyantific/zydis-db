@@ -14,13 +14,6 @@ namespace Zydis.Generator.Core.Tests;
 
 public sealed class FormatterFormRegistryTests
 {
-    private static readonly SyntaxDefinition IntelSyntax = new()
-    {
-        Syntax = Syntax.Intel,
-        TypecastSizes = [8, 16, 32, 48, 64, 80, 128, 256, 512],
-        PrefixKeywords = new SyntaxPrefixKeywords { Osz16 = "data16", Osz32 = "data32", RexW = "rex64" }
-    };
-
     [Fact]
     public void GetSizeDecision_RegisterThatFollowsTheSize_ImpliesIt()
     {
@@ -114,6 +107,36 @@ public sealed class FormatterFormRegistryTests
     }
 
     [Fact]
+    public void GetSizeDecision_NamesOfTheSyntax_DecideIt()
+    {
+        var movsxByte = Definition("movsx", [Operand(OperandType.GPR16_32_64), Mem(1)],
+            annotation: Names(Syntax.Att, "movsb{sz:osz}"));
+        var movsxWord = Definition("movsx", [Operand(OperandType.GPR16_32_64), Mem(2)],
+            annotation: Names(Syntax.Att, "movs{sz:osz:word_source}"));
+
+        var forms = Derive(movsxByte, movsxWord);
+
+        Assert.Equal(SizeDecision.Needed, forms.GetSizeDecision(Syntax.Intel, movsxByte));
+        Assert.Equal(SizeDecision.Needed, forms.GetSizeDecision(Syntax.Intel, movsxWord));
+        Assert.Equal(SizeDecision.Implied, forms.GetSizeDecision(Syntax.Att, movsxByte));
+        Assert.Equal(SizeDecision.Implied, forms.GetSizeDecision(Syntax.Att, movsxWord));
+    }
+
+    [Fact]
+    public void GetSizeDecision_NeededRowWhoseMapGives64BitsIn64BitMode_IsDefaulted()
+    {
+        var push = Definition("push", [Mem(2, 4, 8), Stack()], opsizeMap: OperandSizeMap.Default64);
+        var inc = Definition("inc", [Mem(2, 4, 8)]);
+
+        var forms = Derive(push, inc);
+
+        Assert.Equal(SizeDecision.Defaulted, forms.GetSizeDecision(Syntax.Intel, push));
+        Assert.Equal(SizeDecision.Needed, forms.GetSizeDecision(Syntax.Intel, inc));
+        Assert.Equal(SizeDecision.Defaulted, forms.GetSizeDecision(Syntax.Att, push));
+        Assert.Equal(SizeDecision.Needed, forms.GetSizeDecision(Syntax.Att, inc));
+    }
+
+    [Fact]
     public void HasOperandSizeFlag_HiddenOperandThatFollowsTheSize_SetsTheFlagWhereTheTextShowsNoSize()
     {
         var ret = Definition("ret", [Stack()]);
@@ -178,6 +201,52 @@ public sealed class FormatterFormRegistryTests
     }
 
     [Fact]
+    public void HasOperandSizeFlag_NameOfTheSyntax_ClearsTheFlagAndAKeywordHoldsForItsSyntaxAlone()
+    {
+        var push = Definition("push", [Imm(2, 4, 4), Stack()], opsizeMap: OperandSizeMap.Default64,
+            annotation: Names(Syntax.Masm, "push{sz:prefix_osz}"));
+        var pushf = Definition("pushf", [Stack()], filters: [("operand_size", "16")],
+            annotation: new AnnotationSyntax
+            {
+                Keywords = new Dictionary<Syntax, IReadOnlyList<SyntaxKeyword>> { [Syntax.Intel] = [SyntaxKeyword.Osz] }
+            });
+
+        var forms = Derive(push, pushf);
+
+        Assert.True(forms.HasOperandSizeFlag(Syntax.Intel, push));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Masm, push));
+        Assert.True(forms.HasOperandSizeFlag(Syntax.Intel, pushf));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Masm, pushf));
+    }
+
+    [Fact]
+    public void Initialize_SilentRow_TakesALetterOrWithARelativeOperandTheKeyword()
+    {
+        var ret = Definition("ret", [Stack()], opsizeMap: OperandSizeMap.Force64, filters: [("mode", "!64")]);
+        var jz = Definition("jz", [Rel(2, 4, 4)], filters: [("mode", "!64")]);
+
+        var forms = Derive(ret, jz);
+
+        Assert.Equal(SizeDecision.Defaulted, forms.GetSizeDecision(Syntax.Att, ret));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Att, ret));
+        Assert.True(forms.HasOperandSizeFlag(Syntax.Att, jz));
+    }
+
+    [Fact]
+    public void Initialize_NameThatTheGeneratorCannotRead_Throws()
+    {
+        var mov = Definition("mov", [Mem(2, 4, 8), Operand(OperandType.GPR16_32_64)],
+            annotation: Names(Syntax.Att, "mov{sz:size}"));
+        var fild = Definition("fild", [Mem(2, 4, 8)], annotation: Names(Syntax.Att, "fild{sz:x87_real}"));
+
+        var unknownSource = Assert.Throws<InvalidDataException>(() => Derive(mov));
+        var setWithoutSource = Assert.Throws<InvalidDataException>(() => Derive(fild));
+
+        Assert.Contains("mov", unknownSource.Message, StringComparison.Ordinal);
+        Assert.Contains("fild", setWithoutSource.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Initialize_RowWithTwoMemoryOperands_Throws()
     {
         var pair = Definition("pair", [Mem(4), Mem(4)]);
@@ -216,14 +285,15 @@ public sealed class FormatterFormRegistryTests
         }
 
         var forms = new FormatterFormRegistry();
-        forms.Initialize(registry, [IntelSyntax]);
+        forms.Initialize(registry, TestSyntaxes.All);
         return forms;
     }
 
     private static InstructionDefinition Definition(
         string mnemonic, IReadOnlyList<InstructionOperand> operands,
         InstructionEncoding encoding = InstructionEncoding.Default, OperandSizeMap opsizeMap = OperandSizeMap.Default,
-        (string Key, string Value)[]? filters = null, InstructionEvexInfo? evex = null, string isaSet = "")
+        (string Key, string Value)[]? filters = null, InstructionEvexInfo? evex = null, string isaSet = "",
+        AnnotationSyntax? annotation = null)
     {
         return new InstructionDefinition
         {
@@ -234,7 +304,8 @@ public sealed class FormatterFormRegistryTests
             Operands = operands,
             Pattern = filters?.ToDictionary(f => f.Key, f => JsonStringElement(f.Value)),
             Evex = evex,
-            MetaInfo = new InstructionMetaInfo { IsaSet = isaSet }
+            MetaInfo = new InstructionMetaInfo { IsaSet = isaSet },
+            Annotations = annotation is null ? null : [annotation]
         };
     }
 
@@ -259,6 +330,28 @@ public sealed class FormatterFormRegistryTests
         };
     }
 
+    private static InstructionOperand Imm(int width16, int width32, int width64)
+    {
+        return new InstructionOperand
+        {
+            Type = OperandType.IMM,
+            Width16 = width16,
+            Width32 = width32,
+            Width64 = width64
+        };
+    }
+
+    private static InstructionOperand Rel(int width16, int width32, int width64)
+    {
+        return new InstructionOperand
+        {
+            Type = OperandType.REL,
+            Width16 = width16,
+            Width32 = width32,
+            Width64 = width64
+        };
+    }
+
     private static InstructionOperand Stack()
     {
         return new InstructionOperand
@@ -269,6 +362,11 @@ public sealed class FormatterFormRegistryTests
             Width32 = 4,
             Width64 = 8
         };
+    }
+
+    private static AnnotationSyntax Names(Syntax syntax, string name)
+    {
+        return new AnnotationSyntax { Names = new Dictionary<Syntax, string> { [syntax] = name } };
     }
 
     // JsonSerializer.SerializeToElement needs a JsonTypeInfo here, since reflection-based serialization is disabled

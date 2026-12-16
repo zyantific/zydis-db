@@ -61,15 +61,7 @@ public class FormatterStringsEmitterTests
     public async Task EmitAsync_PrefixKeywords_EmitsPrefixTokenWithSpace()
     {
         var registry = new FormatterStringsRegistry();
-        registry.AddPrefixKeywords(
-        [
-            new SyntaxDefinition
-            {
-                Syntax = Syntax.Intel,
-                TypecastSizes = [8, 16, 32, 48, 64, 80, 128, 256, 512],
-                PrefixKeywords = new SyntaxPrefixKeywords { Osz16 = "data16", Osz32 = "data32", RexW = "rex64" }
-            }
-        ]);
+        registry.AddPrefixKeywords([TestSyntaxes.Intel]);
 
         var text = await EmitTextAsync(registry);
 
