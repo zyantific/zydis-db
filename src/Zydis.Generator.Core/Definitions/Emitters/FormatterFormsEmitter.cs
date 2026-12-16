@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 
 using Zydis.Generator.Core.Definitions.Builder;
+using Zydis.Generator.Core.Serialization;
 using Zydis.Generator.Enums;
 
 namespace Zydis.Generator.Core.Definitions.Emitters;
@@ -59,10 +60,13 @@ internal static class FormatterFormsEmitter
     }
 
     public static async Task EmitFormTableAsync(StreamWriter writer, DefinitionRegistry definitionRegistry,
-        FormatterFormRegistry formRegistry, IEnumerable<SyntaxDefinition> syntaxes)
+        FormatterFormRegistry formRegistry, MnemonicNameRegistry nameRegistry, IEnumerable<SyntaxDefinition> syntaxes)
     {
         var orderedSyntaxes = syntaxes.OrderBy(syntax => syntax.Syntax).ToList();
 
+        await writer.WriteLineAsync($"#define ZYDIS_FORM_TEMPLATE_COUNT {nameRegistry.TemplateCount}")
+            .ConfigureAwait(false);
+        await writer.WriteLineAsync().ConfigureAwait(false);
         await writer.WriteLineAsync("const ZydisFormatterForm FORMATTER_FORMS[] =").ConfigureAwait(false);
         await writer.WriteLineAsync("{").ConfigureAwait(false);
 
@@ -75,7 +79,12 @@ internal static class FormatterFormsEmitter
 
             foreach (var row in definitionRegistry[encoding])
             {
-                var arguments = orderedSyntaxes.SelectMany(syntax => GetArguments(formRegistry, syntax, row));
+                string[] arguments =
+                [
+                    $"{nameRegistry.GetTemplateNumber(row)}",
+                    Flag(FormatterFormRegistry.HasDefaultOperandSize64(row)),
+                    .. orderedSyntaxes.SelectMany(syntax => GetArguments(formRegistry, syntax, row))
+                ];
                 await writer.WriteLineAsync(
                     $"    /* {row.Mnemonic} */ ZYDIS_FORMATTER_FORM({string.Join(", ", arguments)}),")
                     .ConfigureAwait(false);
@@ -90,16 +99,31 @@ internal static class FormatterFormsEmitter
         await writer.WriteLineAsync("};").ConfigureAwait(false);
     }
 
+    // The arguments of each syntax row: the size decision of a row without a parent, the two keyword flags of a row
+    // with prefix keywords, its own or those of its parent, and the order flag of a row with an operand order.
     private static IEnumerable<string> GetArguments(FormatterFormRegistry formRegistry, SyntaxDefinition syntax,
         InstructionDefinition row)
     {
-        yield return formRegistry.GetSizeDecision(syntax.Syntax, row) is SizeDecision.Needed
-            ? "ZYDIS_FORM_SIZE_NEEDED"
-            : "ZYDIS_FORM_SIZE_IMPLIED";
-
-        if (syntax.PrefixKeywords is not null)
+        if (syntax.Parent is null)
         {
-            yield return formRegistry.HasOperandSizeFlag(syntax.Syntax, row) ? "ZYAN_TRUE" : "ZYAN_FALSE";
+            var decision = formRegistry.GetSizeDecision(syntax.Syntax, row);
+            yield return $"ZYDIS_FORM_SIZE_{decision.ToString().ToSnakeCase(lowercase: false)}";
         }
+
+        if (formRegistry.HasKeywords(syntax.Syntax))
+        {
+            yield return Flag(formRegistry.HasOperandSizeFlag(syntax.Syntax, row));
+            yield return Flag(formRegistry.HasRexWFlag(syntax.Syntax, row));
+        }
+
+        if (syntax.OperandOrder is not null)
+        {
+            yield return Flag(row.GetAnnotation<AnnotationSyntax>()?.OperandOrder?.ContainsKey(syntax.Syntax) is true);
+        }
+    }
+
+    private static string Flag(bool value)
+    {
+        return value ? "ZYAN_TRUE" : "ZYAN_FALSE";
     }
 }

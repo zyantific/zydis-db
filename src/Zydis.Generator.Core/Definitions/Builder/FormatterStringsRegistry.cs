@@ -31,6 +31,7 @@ public class FormatterStringsRegistry
             var suffix = syntax.Syntax.ToString().ToLowerInvariant();
             Definitions.Add(CreatePrefixKeyword($"pref_osz16_{suffix}", keywords.Osz16));
             Definitions.Add(CreatePrefixKeyword($"pref_osz32_{suffix}", keywords.Osz32));
+            Definitions.Add(CreatePrefixKeyword($"pref_rex_w_{suffix}", keywords.RexW));
         }
     }
 
