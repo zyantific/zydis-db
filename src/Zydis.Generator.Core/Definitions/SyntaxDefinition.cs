@@ -14,7 +14,9 @@ public sealed record SyntaxDefinition
     public required Syntax Syntax { get; init; }
 
     /// <summary>
-    /// The sizes in bits that the syntax can write on a memory operand.
+    /// The sizes in bits that the syntax can write on a memory operand. The list follows the sizes for which the
+    /// typecast printer of the syntax in zydis has a word, <c>ZydisFormatterIntelPrintTypecast</c> in
+    /// <c>src/FormatterIntel.c</c> for Intel syntax.
     /// </summary>
     [JsonPropertyName("typecast_sizes")]
     public required IReadOnlyList<int> TypecastSizes { get; init; }

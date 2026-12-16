@@ -19,7 +19,7 @@ internal enum SizeDecision
     Implied,
 
     /// <summary>
-    /// A form of the same machine mode prints the same text with a memory operand of another size.
+    /// In at least one machine mode of the row, a form prints the same text with a memory operand of another size.
     /// </summary>
     Needed
 }
