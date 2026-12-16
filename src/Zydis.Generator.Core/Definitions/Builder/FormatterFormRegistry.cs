@@ -9,12 +9,13 @@ using Zydis.Generator.Enums;
 namespace Zydis.Generator.Core.Definitions.Builder;
 
 /// <summary>
-/// Whether a syntax writes the size of the memory operand of a row.
+/// Whether a syntax writes the size of the memory operand of a row, or the operand size of a row without one.
 /// </summary>
 internal enum SizeDecision
 {
     /// <summary>
-    /// The text of the row fixes the size of its memory operand, or the row has none.
+    /// The syntax writes no size: the text of the row or a prefix keyword fixes the size of its memory operand, or for
+    /// a row without one its operand size.
     /// </summary>
     Implied,
 
