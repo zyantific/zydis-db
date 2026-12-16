@@ -29,6 +29,7 @@ public sealed class ZydisGenerator
     private readonly ConditionCodeRegistry _conditionCodeRegistry = new();
     private readonly RelativeInfoRegistry _relativeInfoRegistry = new();
     private readonly FormatterStringsRegistry _formatterStringsRegistry = new();
+    private readonly List<SyntaxDefinition> _syntaxes = [];
 
     /// <summary>
     /// The variable-position construction statistics from the most recent <see cref="ReadDefinitionsAsync"/>;
@@ -76,6 +77,13 @@ public sealed class ZydisGenerator
         //emitter.Emit(OpcodeTables.GetTable(InstructionEncoding.Default, OpcodeMap.MAP0, null));
 
         await _formatterStringsRegistry.ReadAsync(Path.Join(datafilesPath, "formatter_strings.json"), cancellationToken);
+
+        await foreach (var syntax in DefinitionReader.ReadAsync<SyntaxDefinition>(Path.Join(datafilesPath, "syntaxes.json"), cancellationToken).ConfigureAwait(false))
+        {
+            _syntaxes.Add(syntax);
+        }
+
+        _formatterStringsRegistry.AddPrefixKeywords(_syntaxes);
     }
 
     public async Task GenerateDataTablesAsync(string outputDirectory, CancellationToken cancellationToken = default)

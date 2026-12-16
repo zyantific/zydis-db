@@ -365,6 +365,21 @@
     "is_serializable": true
   },
   {
+    "name": "syntax",
+    "members": [
+      {
+        "name": "intel"
+      },
+      {
+        "name": "att"
+      },
+      {
+        "name": "masm"
+      }
+    ],
+    "is_serializable": true
+  },
+  {
     "name": "token_type::TOKEN",
     "members": [
       {
