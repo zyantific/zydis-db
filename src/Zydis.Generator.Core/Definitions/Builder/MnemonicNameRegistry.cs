@@ -135,6 +135,15 @@ internal sealed class MnemonicNameRegistry
                 if (syntax.Parent is { } parent &&
                     !rowsByMnemonic[mnemonic].Any(row => forms.GetTemplate(syntax.Syntax, row)?.Origin == syntax))
                 {
+                    // Each syntax sets its own keyword flags, which change the names of a template with a placeholder.
+                    if (rowsByMnemonic[mnemonic].Any(row =>
+                            !forms.GetNames(syntax.Syntax, row).SequenceEqual(forms.GetNames(parent, row))))
+                    {
+                        throw new InvalidDataException(
+                            $"Mnemonic '{mnemonic}' has other names in the syntax {syntax.Syntax} than in its " +
+                            $"parent {parent}, so the entry of the parent does not hold them.");
+                    }
+
                     table.Add(_tables[parent][table.Count]);
                     continue;
                 }

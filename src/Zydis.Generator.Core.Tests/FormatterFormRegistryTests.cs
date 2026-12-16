@@ -150,6 +150,7 @@ public sealed class FormatterFormRegistryTests
         Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, nop));
         Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, pushRegister));
         Assert.False(forms.HasOperandSizeFlag(Syntax.Intel, pushMemory));
+        Assert.False(forms.HasOperandSizeFlag(Syntax.Att, pushMemory));
     }
 
     [Fact]

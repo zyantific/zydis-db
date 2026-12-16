@@ -207,7 +207,7 @@ internal sealed class FormatterFormRegistry
     /// </summary>
     public NameTemplate? GetTemplate(Syntax syntax, InstructionDefinition row)
     {
-        return _templates[syntax].GetValueOrDefault(row);
+        return _templates[syntax][row];
     }
 
     /// <summary>
@@ -224,8 +224,8 @@ internal sealed class FormatterFormRegistry
     }
 
     /// <summary>
-    /// Whether the syntax prints a keyword for a 66H prefix that changes what the row does while its text stays the
-    /// same.
+    /// Whether the syntax prints a keyword for a 66H prefix of the row: where the prefix changes what the row does
+    /// while its text stays the same, or where the syntax annotation of the row sets the keyword for the syntax.
     /// </summary>
     public bool HasOperandSizeFlag(Syntax syntax, InstructionDefinition row)
     {
