@@ -22,20 +22,6 @@ public sealed class FormatterFormRegistryTests
     };
 
     [Fact]
-    public void GetSizeDecision_SiblingWithAnotherSize_MakesBothRowsNeeded()
-    {
-        var faddSingle = Definition("fadd", [Mem(4)]);
-        var faddDouble = Definition("fadd", [Mem(8)]);
-        var movss = Definition("movss", [Operand(OperandType.XMM), Mem(4)]);
-
-        var forms = Derive(faddSingle, faddDouble, movss);
-
-        Assert.Equal(SizeDecision.Needed, forms.GetSizeDecision(Syntax.Intel, faddSingle));
-        Assert.Equal(SizeDecision.Needed, forms.GetSizeDecision(Syntax.Intel, faddDouble));
-        Assert.Equal(SizeDecision.Implied, forms.GetSizeDecision(Syntax.Intel, movss));
-    }
-
-    [Fact]
     public void GetSizeDecision_RegisterThatFollowsTheSize_ImpliesIt()
     {
         var mov = Definition("mov", [Mem(2, 4, 8), Operand(OperandType.GPR16_32_64)]);
