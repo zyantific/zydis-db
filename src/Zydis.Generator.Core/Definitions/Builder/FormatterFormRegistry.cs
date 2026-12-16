@@ -133,7 +133,7 @@ internal sealed class FormatterFormRegistry
                 }
             }
 
-            // 7. The flags that the annotation sets by hand, for the syntax that it names alone.
+            // 6. The flags that the annotation sets by hand, for the syntax that it names alone.
             var rexWFlags = new SortedSet<InstructionDefinition>(RowComparer);
             foreach (var (row, _) in rows)
             {
@@ -171,7 +171,7 @@ internal sealed class FormatterFormRegistry
                 }
             }
 
-            // 6. A syntax that derives letters gives each row without a name of its own the template
+            // 7. A syntax that derives letters gives each row without a name of its own the template
             //    <mnemonic>{sz} where such a row of its mnemonic writes a size.
             if (syntax.DeriveSizeLetters)
             {
