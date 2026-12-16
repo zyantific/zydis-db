@@ -14,10 +14,10 @@ namespace Zydis.Generator.Core.Definitions.Builder;
 /// </summary>
 internal sealed class DefinitionRegistry : IEnumerable<InstructionDefinition>
 {
-    private static readonly SortedDictionary<InstructionDefinition, int> Empty = new(InstructionDefinitionTableComparer.Instance);
+    private static readonly SortedDictionary<InstructionDefinition, List<InstructionDefinition>> Empty = new(InstructionDefinitionTableComparer.Instance);
 
     private readonly SortedSet<InstructionDefinition> _instructions = new(InstructionDefinitionTableComparer.Instance);
-    private readonly Dictionary<InstructionEncoding, SortedDictionary<InstructionDefinition, int>> _encodingInstructions = [];
+    private readonly Dictionary<InstructionEncoding, SortedDictionary<InstructionDefinition, List<InstructionDefinition>>> _encodingInstructions = [];
 
     public IEnumerable<InstructionDefinition> this[InstructionEncoding encoding] => _encodingInstructions.GetValueOrDefault(encoding, Empty).Keys;
 
@@ -36,12 +36,23 @@ internal sealed class DefinitionRegistry : IEnumerable<InstructionDefinition>
             throw new ArgumentException("Unknown instruction encoding.", nameof(definition));
         }
 
-        if (!instructions.TryGetValue(definition, out var id))
+        if (!instructions.ContainsKey(definition))
         {
             throw new ArgumentException("Unknown instruction definition.", nameof(definition));
         }
 
         return instructions.Index().First(x => InstructionDefinitionTableComparer.Instance.Compare(x.Item.Key, definition) is 0).Index;
+    }
+
+    /// <summary>
+    /// Returns each row of the table of <paramref name="encoding"/> with the definitions that it stands for, in the
+    /// order of their insertion.
+    /// </summary>
+    public IEnumerable<(InstructionDefinition Row, IReadOnlyList<InstructionDefinition> Definitions)> GetRows(
+        InstructionEncoding encoding)
+    {
+        return _encodingInstructions.GetValueOrDefault(encoding, Empty)
+            .Select(pair => (pair.Key, (IReadOnlyList<InstructionDefinition>)pair.Value));
     }
 
     /// <summary>
@@ -58,17 +69,18 @@ internal sealed class DefinitionRegistry : IEnumerable<InstructionDefinition>
 
         if (!_encodingInstructions.TryGetValue(definition.Encoding, out var instructions))
         {
-            instructions = new SortedDictionary<InstructionDefinition, int>(InstructionDefinitionTableComparer.Instance);
+            instructions = new SortedDictionary<InstructionDefinition, List<InstructionDefinition>>(InstructionDefinitionTableComparer.Instance);
             _encodingInstructions.Add(definition.Encoding, instructions);
         }
 
-        if (instructions.ContainsKey(definition))
+        if (instructions.TryGetValue(definition, out var mergedDefinitions))
         {
+            mergedDefinitions.Add(definition);
             return;
         }
 
         _instructions.Add(definition);
-        instructions.Add(definition, instructions.Count);
+        instructions.Add(definition, [definition]);
     }
 
     public IEnumerator<InstructionDefinition> GetEnumerator()

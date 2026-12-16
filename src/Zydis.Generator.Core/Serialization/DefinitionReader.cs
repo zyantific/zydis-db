@@ -53,6 +53,7 @@ public static partial class DefinitionReader
     [JsonSerializable(typeof(InstructionFlag))]
     [JsonSerializable(typeof(InstructionFlagOperation))]
     [JsonSerializable(typeof(FormatterStringDefinition))]
+    [JsonSerializable(typeof(SyntaxDefinition))]
     private sealed partial class SerializerContext :
         JsonSerializerContext
     {

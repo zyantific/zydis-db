@@ -29,6 +29,8 @@ public sealed class ZydisGenerator
     private readonly ConditionCodeRegistry _conditionCodeRegistry = new();
     private readonly RelativeInfoRegistry _relativeInfoRegistry = new();
     private readonly FormatterStringsRegistry _formatterStringsRegistry = new();
+    private readonly List<SyntaxDefinition> _syntaxes = [];
+    private readonly FormatterFormRegistry _formatterFormRegistry = new();
 
     /// <summary>
     /// The variable-position construction statistics from the most recent <see cref="ReadDefinitionsAsync"/>;
@@ -76,6 +78,14 @@ public sealed class ZydisGenerator
         //emitter.Emit(OpcodeTables.GetTable(InstructionEncoding.Default, OpcodeMap.MAP0, null));
 
         await _formatterStringsRegistry.ReadAsync(Path.Join(datafilesPath, "formatter_strings.json"), cancellationToken);
+
+        await foreach (var syntax in DefinitionReader.ReadAsync<SyntaxDefinition>(Path.Join(datafilesPath, "syntaxes.json"), cancellationToken).ConfigureAwait(false))
+        {
+            _syntaxes.Add(syntax);
+        }
+
+        _formatterStringsRegistry.AddPrefixKeywords(_syntaxes);
+        _formatterFormRegistry.Initialize(_definitionRegistry, _syntaxes);
     }
 
     public async Task GenerateDataTablesAsync(string outputDirectory, CancellationToken cancellationToken = default)
@@ -165,6 +175,13 @@ public sealed class ZydisGenerator
 
         await using var formatterStringsWriter = CreateWriter(Path.Combine(generatedSourcesPath, "FormatterStrings.inc"));
         await FormatterStringsEmitter.EmitAsync(formatterStringsWriter, _formatterStringsRegistry).ConfigureAwait(false);
+
+        await using var formNumbersWriter = CreateWriter(Path.Combine(generatedSourcesPath, "FormNumbers.inc"));
+        await FormatterFormsEmitter.EmitFormNumbersAsync(formNumbersWriter, _definitionRegistry).ConfigureAwait(false);
+
+        await using var formatterFormsWriter = CreateWriter(Path.Combine(generatedSourcesPath, "FormatterForms.inc"));
+        await FormatterFormsEmitter.EmitFormTableAsync(formatterFormsWriter, _definitionRegistry, _formatterFormRegistry,
+            _syntaxes).ConfigureAwait(false);
     }
 
     private StreamWriter CreateWriter(string path)

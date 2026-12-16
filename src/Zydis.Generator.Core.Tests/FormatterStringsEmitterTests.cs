@@ -57,11 +57,40 @@ public class FormatterStringsEmitterTests
         Assert.DoesNotContain("_UPPER", text);
     }
 
+    [Fact]
+    public async Task EmitAsync_PrefixKeywords_EmitsPrefixTokenWithSpace()
+    {
+        var registry = new FormatterStringsRegistry();
+        registry.AddPrefixKeywords(
+        [
+            new SyntaxDefinition
+            {
+                Syntax = Syntax.Intel,
+                TypecastSizes = [8, 16, 32, 48, 64, 80, 128, 256, 512],
+                PrefixKeywords = new SyntaxPrefixKeywords { Osz16 = "data16", Osz32 = "data32" }
+            }
+        ]);
+
+        var text = await EmitTextAsync(registry);
+
+        Assert.Contains("""ZYDIS_MAKE_SHORTSTRING(PREF_OSZ16_INTEL, "data16 ");""", text);
+        Assert.Contains(
+            """} TOK_DATA_PREF_OSZ16_INTEL = { 13, 11, { ZYDIS_TOKEN_PREFIX, 7, 'd', 'a', 't', 'a', '1', '6', '\0', ZYDIS_TOKEN_WHITESPACE, 0, ' ', '\0' } };""",
+            text);
+        Assert.Contains("""ZYDIS_MAKE_SHORTSTRING(PREF_OSZ16_INTEL_UPPER, "DATA16 ");""", text);
+        Assert.Contains("""ZYDIS_MAKE_SHORTSTRING(PREF_OSZ32_INTEL, "data32 ");""", text);
+    }
+
     private static async Task<string> EmitTextAsync(params FormatterStringDefinition[] definitions)
     {
         var registry = new FormatterStringsRegistry();
         registry.Definitions.AddRange(definitions);
 
+        return await EmitTextAsync(registry).ConfigureAwait(false);
+    }
+
+    private static async Task<string> EmitTextAsync(FormatterStringsRegistry registry)
+    {
         using var stream = new MemoryStream();
         using var writer = new StreamWriter(stream);
         await FormatterStringsEmitter.EmitAsync(writer, registry).ConfigureAwait(false);

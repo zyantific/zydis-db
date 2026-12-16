@@ -1,0 +1,10 @@
+[
+  {
+    "syntax": "intel",
+    "typecast_sizes": [8, 16, 32, 48, 64, 80, 128, 256, 512],
+    "prefix_keywords": {
+      "osz16": "data16",
+      "osz32": "data32"
+    }
+  }
+]
