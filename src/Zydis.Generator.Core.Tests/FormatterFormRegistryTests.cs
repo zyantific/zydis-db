@@ -256,7 +256,7 @@ public sealed class FormatterFormRegistryTests
 
         var record = GetRecord(names, Syntax.Att, incMemory);
         Assert.Same(record, GetRecord(names, Syntax.Att, incRegister));
-        Assert.Equal(MnemonicSelector.Memory, record.Selector);
+        Assert.Equal(SizeSource.Mem, record.Source);
         Assert.Equal(["inc", "inc", "incw", "incl", "incq", "inc", "inc", "inc", "inc"], record.Names);
     }
 
@@ -315,11 +315,11 @@ public sealed class FormatterFormRegistryTests
         var lretRecord = GetRecord(names, Syntax.Att, lret);
         var callRecord = GetRecord(names, Syntax.Att, call);
         var movRecord = GetRecord(names, Syntax.Att, mov);
-        Assert.Equal(MnemonicSelector.Osz, lretRecord.Selector);
+        Assert.Equal(SizeSource.Osz, lretRecord.Source);
         Assert.Equal(["lret", "lretw", "lretl", "lretq"], lretRecord.Names);
-        Assert.Equal(MnemonicSelector.OszPrefix, callRecord.Selector);
+        Assert.Equal(SizeSource.PrefixOsz, callRecord.Source);
         Assert.Equal(["call", "callw", "calll", "call"], callRecord.Names);
-        Assert.Equal(MnemonicSelector.Asz, movRecord.Selector);
+        Assert.Equal(SizeSource.Asz, movRecord.Source);
         Assert.Equal(["mov", "mov", "mov", "movabs"], movRecord.Names);
     }
 

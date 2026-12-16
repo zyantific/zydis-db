@@ -32,7 +32,7 @@ internal static class MnemonicNamesEmitter
 
         await writer.WriteLineAsync("const ZyanU16 MNEMONIC_RECORD_NAMES[] =").ConfigureAwait(false);
         await writer.WriteLineAsync("{").ConfigureAwait(false);
-        foreach (var (record, index) in registry.Records.Select((record, index) => (record, index)))
+        foreach (var (index, record) in registry.Records.Index())
         {
             var slots = string.Join(", ", record.Names.Select(name => $"0x{offsets[name]:X4}"));
             await writer.WriteLineAsync($"    /* {index} {record.Mnemonic} */ {slots},").ConfigureAwait(false);
@@ -43,18 +43,18 @@ internal static class MnemonicNamesEmitter
 
         await writer.WriteLineAsync("const ZydisMnemonicRecord MNEMONIC_RECORDS[] =").ConfigureAwait(false);
         await writer.WriteLineAsync("{").ConfigureAwait(false);
-        foreach (var (record, index) in registry.Records.Select((record, index) => (record, index)))
+        foreach (var (index, record) in registry.Records.Index())
         {
             await writer.WriteLineAsync(
                 $"    /* {index} {record.Mnemonic} */ ZYDIS_MNEMONIC_RECORD(" +
-                $"ZYDIS_MNEMONIC_SELECT_{GetSelectorName(record.Selector)}, {record.FirstSlot}),")
+                $"ZYDIS_MNEMONIC_SELECT_{GetSelectorName(record.Source)}, {record.FirstSlot}),")
                 .ConfigureAwait(false);
         }
 
         await writer.WriteLineAsync("};").ConfigureAwait(false);
         await writer.WriteLineAsync().ConfigureAwait(false);
 
-        await EmitTableAsync(writer, registry, registry.Tables.Keys.Min(), offsets).ConfigureAwait(false);
+        await EmitTableAsync(writer, registry, registry.CanonicalSyntax, offsets).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ internal static class MnemonicNamesEmitter
     public static async Task EmitFormatterTablesAsync(StreamWriter writer, MnemonicNameRegistry registry)
     {
         var offsets = GetOffsets(registry);
-        var syntaxes = registry.Tables.Keys.Order().Skip(1).ToList();
+        var syntaxes = registry.Tables.Keys.Where(syntax => syntax != registry.CanonicalSyntax).Order().ToList();
 
         for (var i = 0; i < syntaxes.Count; ++i)
         {
@@ -106,14 +106,14 @@ internal static class MnemonicNamesEmitter
         return offsets;
     }
 
-    private static string GetSelectorName(MnemonicSelector selector)
+    private static string GetSelectorName(SizeSource? source)
     {
-        return selector switch
+        return source switch
         {
-            MnemonicSelector.Asz => "ASZ",
-            MnemonicSelector.Memory => "MEMORY",
-            MnemonicSelector.One => "ONE",
-            MnemonicSelector.Osz => "OSZ",
+            SizeSource.Asz => "ASZ",
+            SizeSource.Mem => "MEMORY",
+            null => "ONE",
+            SizeSource.Osz => "OSZ",
             _ => "OSZ_PREFIX"
         };
     }

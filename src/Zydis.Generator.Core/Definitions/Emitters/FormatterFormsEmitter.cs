@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 
 using Zydis.Generator.Core.Definitions.Builder;
+using Zydis.Generator.Core.Serialization;
 using Zydis.Generator.Enums;
 
 namespace Zydis.Generator.Core.Definitions.Emitters;
@@ -78,9 +79,12 @@ internal static class FormatterFormsEmitter
 
             foreach (var row in definitionRegistry[encoding])
             {
-                var arguments = orderedSyntaxes.SelectMany(syntax => GetArguments(formRegistry, syntax, row))
-                    .Prepend(Flag(FormatterFormRegistry.HasDefaultOperandSize64(row)))
-                    .Prepend($"{nameRegistry.GetTemplateNumber(row)}");
+                string[] arguments =
+                [
+                    $"{nameRegistry.GetTemplateNumber(row)}",
+                    Flag(FormatterFormRegistry.HasDefaultOperandSize64(row)),
+                    .. orderedSyntaxes.SelectMany(syntax => GetArguments(formRegistry, syntax, row))
+                ];
                 await writer.WriteLineAsync(
                     $"    /* {row.Mnemonic} */ ZYDIS_FORMATTER_FORM({string.Join(", ", arguments)}),")
                     .ConfigureAwait(false);
@@ -102,12 +106,8 @@ internal static class FormatterFormsEmitter
     {
         if (syntax.Parent is null)
         {
-            yield return formRegistry.GetSizeDecision(syntax.Syntax, row) switch
-            {
-                SizeDecision.Needed => "ZYDIS_FORM_SIZE_NEEDED",
-                SizeDecision.Defaulted => "ZYDIS_FORM_SIZE_DEFAULTED",
-                _ => "ZYDIS_FORM_SIZE_IMPLIED"
-            };
+            var decision = formRegistry.GetSizeDecision(syntax.Syntax, row);
+            yield return $"ZYDIS_FORM_SIZE_{decision.ToString().ToSnakeCase(lowercase: false)}";
         }
 
         if (formRegistry.HasKeywords(syntax.Syntax))

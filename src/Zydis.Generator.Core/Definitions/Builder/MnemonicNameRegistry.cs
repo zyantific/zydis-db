@@ -8,41 +8,10 @@ using Zydis.Generator.Enums;
 namespace Zydis.Generator.Core.Definitions.Builder;
 
 /// <summary>
-/// How the formatter picks the name of a form from the slots of a record.
+/// The names of one template of a mnemonic in a syntax, one per slot of the layout that the size source of its
+/// placeholder selects, where a template without a placeholder has a null source and one slot.
 /// </summary>
-internal enum MnemonicSelector
-{
-    /// <summary>
-    /// The slot of the effective address size: no letter, then 16, 32 and 64 bits.
-    /// </summary>
-    Asz,
-
-    /// <summary>
-    /// The slot of the size of the memory operand, or of the effective operand size of a form without one: no
-    /// letter, then 8, 16, 32, 64, 80, 128, 256 and 512 bits.
-    /// </summary>
-    Memory,
-
-    /// <summary>
-    /// The one slot.
-    /// </summary>
-    One,
-
-    /// <summary>
-    /// The slot of the effective operand size: no letter, then 16, 32 and 64 bits.
-    /// </summary>
-    Osz,
-
-    /// <summary>
-    /// The first slot at the default operand size, and the slot of the effective operand size else.
-    /// </summary>
-    OszPrefix
-}
-
-/// <summary>
-/// The names of one template of a mnemonic in a syntax, one per slot of its selector.
-/// </summary>
-internal sealed record MnemonicRecord(string Mnemonic, MnemonicSelector Selector, int FirstSlot,
+internal sealed record MnemonicRecord(string Mnemonic, SizeSource? Source, int FirstSlot,
     IReadOnlyList<string> Names);
 
 /// <summary>
@@ -57,9 +26,16 @@ internal readonly record struct MnemonicEntry(string? Name, int Record);
 /// </summary>
 internal sealed class MnemonicNameRegistry
 {
-    // The sizes of the slots of each selector, where null stands for the name without a letter.
+    // The sizes of the slots of each layout, where null stands for the name without a letter. A template without a
+    // placeholder has one slot.
     private static readonly int?[] OneSlot = [null];
+
+    // The slots of the effective address size for the source asz, and of the effective operand size for osz and
+    // prefix_osz. For prefix_osz the formatter takes the first slot at the default operand size.
     private static readonly int?[] OperandSizeSlots = [null, 16, 32, 64];
+
+    // The slots of the size of the memory operand for the source mem, or of the effective operand size of a form
+    // without one.
     private static readonly int?[] MemorySlots = [null, 8, 16, 32, 64, 80, 128, 256, 512];
 
     private readonly Dictionary<InstructionDefinition, int> _templateNumbers = new(ReferenceEqualityComparer.Instance);
@@ -90,6 +66,11 @@ internal sealed class MnemonicNameRegistry
     /// </summary>
     public int TemplateCount { get; private set; }
 
+    /// <summary>
+    /// The first syntax of the enum, in which the first template of each mnemonic has the mnemonic as its name.
+    /// </summary>
+    public Syntax CanonicalSyntax { get; private set; }
+
     public int GetTemplateNumber(InstructionDefinition row)
     {
         return _templateNumbers[row];
@@ -99,7 +80,7 @@ internal sealed class MnemonicNameRegistry
         IEnumerable<SyntaxDefinition> syntaxes)
     {
         var orderedSyntaxes = syntaxes.OrderBy(syntax => syntax.Syntax).ToList();
-        var canonicalSyntax = orderedSyntaxes[0].Syntax;
+        CanonicalSyntax = orderedSyntaxes[0].Syntax;
 
         Mnemonics =
             [.. new SortedSet<string>(definitions.Select(definition => definition.Mnemonic)).Prepend("invalid")];
@@ -109,36 +90,40 @@ internal sealed class MnemonicNameRegistry
             .Select(row => row.Row)
             .ToLookup(row => row.Mnemonic, StringComparer.Ordinal);
 
-        // The templates of a mnemonic, by number: those whose name in the canonical syntax is the mnemonic first.
-        var templatesByMnemonic = new Dictionary<string, List<IReadOnlyList<string>>>(StringComparer.Ordinal);
+        // The rows of each template of a mnemonic, by number: the templates whose name in the canonical syntax is the
+        // mnemonic first.
+        var rowsByTemplate =
+            new Dictionary<string, IReadOnlyList<IReadOnlyList<InstructionDefinition>>>(StringComparer.Ordinal);
         foreach (var rows in rowsByMnemonic)
         {
             var mnemonic = rows.Key;
-            var lists = rows
-                .Select(row => (IReadOnlyList<string>)[.. orderedSyntaxes
-                    .Select(syntax => forms.GetTemplate(syntax.Syntax, row)?.Text ?? mnemonic)])
-                .DistinctBy(list => string.Join('\0', list))
-                .OrderBy(list => list[0] != mnemonic)
-                .ThenBy(list => list, Comparer<IReadOnlyList<string>>.Create(CompareOrdinal))
+            var groups = rows
+                .Select(row => (Row: row, Names: orderedSyntaxes
+                    .Select(syntax => forms.GetTemplate(syntax.Syntax, row)?.Text ?? mnemonic).ToList()))
+                .GroupBy(pair => string.Join('\0', pair.Names), StringComparer.Ordinal)
+                .OrderBy(group => group.First().Names[0] != mnemonic)
+                .ThenBy(group => group.Key, StringComparer.Ordinal)
                 .ToList();
 
-            if (lists[0][0] != mnemonic)
+            if (groups[0].First().Names[0] != mnemonic)
             {
                 throw new InvalidDataException(
-                    $"Mnemonic '{mnemonic}' has no template whose name in the syntax {canonicalSyntax} is the " +
+                    $"Mnemonic '{mnemonic}' has no template whose name in the syntax {CanonicalSyntax} is the " +
                     "mnemonic, so the name functions of zydis would answer with another name.");
             }
 
-            foreach (var row in rows)
+            foreach (var (number, group) in groups.Index())
             {
-                var list = orderedSyntaxes.Select(syntax => forms.GetTemplate(syntax.Syntax, row)?.Text ?? mnemonic);
-                _templateNumbers.Add(row, lists.FindIndex(other => other.SequenceEqual(list)));
+                foreach (var (row, _) in group)
+                {
+                    _templateNumbers.Add(row, number);
+                }
             }
 
-            templatesByMnemonic.Add(mnemonic, lists);
+            rowsByTemplate.Add(mnemonic, [.. groups.Select(group => group.Select(pair => pair.Row).ToList())]);
         }
 
-        TemplateCount = templatesByMnemonic.Values.Max(lists => lists.Count);
+        TemplateCount = rowsByTemplate.Values.Max(templateRows => templateRows.Count);
 
         var otherNames = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var syntax in orderedSyntaxes)
@@ -146,20 +131,16 @@ internal sealed class MnemonicNameRegistry
             var table = new List<MnemonicEntry> { new("invalid", 0) };
             foreach (var mnemonic in Mnemonics.Skip(1))
             {
-                var rows = rowsByMnemonic[mnemonic].ToList();
-
                 // A syntax with a parent takes the entry of its parent for a mnemonic without a name of its own.
                 if (syntax.Parent is { } parent &&
-                    !rows.Any(row => forms.GetTemplate(syntax.Syntax, row)?.Origin == syntax))
+                    !rowsByMnemonic[mnemonic].Any(row => forms.GetTemplate(syntax.Syntax, row)?.Origin == syntax))
                 {
                     table.Add(_tables[parent][table.Count]);
                     continue;
                 }
 
-                var templates = Enumerable.Range(0, templatesByMnemonic[mnemonic].Count)
-                    .Select(number => forms.GetTemplate(syntax.Syntax,
-                        rows.First(row => _templateNumbers[row] == number)))
-                    .ToList();
+                var templateRows = rowsByTemplate[mnemonic];
+                var templates = templateRows.Select(group => forms.GetTemplate(syntax.Syntax, group[0])).ToList();
 
                 if (templates.Select(template => template?.Text ?? mnemonic).Distinct().Count() is 1 &&
                     templates[0]?.Source is null)
@@ -173,8 +154,7 @@ internal sealed class MnemonicNameRegistry
                 table.Add(new MnemonicEntry(null, _records.Count));
                 for (var number = 0; number < templates.Count; ++number)
                 {
-                    var record = CreateRecord(forms, syntax.Syntax, mnemonic, templates[number],
-                        rows.Where(row => _templateNumbers[row] == number));
+                    var record = CreateRecord(forms, syntax.Syntax, mnemonic, templates[number], templateRows[number]);
                     otherNames.UnionWith(record.Names);
                     _records.Add(record);
                 }
@@ -191,13 +171,11 @@ internal sealed class MnemonicNameRegistry
     private MnemonicRecord CreateRecord(FormatterFormRegistry forms, Syntax syntax, string mnemonic,
         NameTemplate? template, IEnumerable<InstructionDefinition> rows)
     {
-        var (selector, layout) = template?.Source switch
+        var layout = template?.Source switch
         {
-            SizeSource.Asz => (MnemonicSelector.Asz, OperandSizeSlots),
-            SizeSource.Mem => (MnemonicSelector.Memory, MemorySlots),
-            SizeSource.Osz => (MnemonicSelector.Osz, OperandSizeSlots),
-            SizeSource.PrefixOsz => (MnemonicSelector.OszPrefix, OperandSizeSlots),
-            _ => (MnemonicSelector.One, OneSlot)
+            SizeSource.Mem => MemorySlots,
+            null => OneSlot,
+            _ => OperandSizeSlots
         };
 
         // The first slot is the name without a letter, and so is each slot that no instance reaches.
@@ -218,14 +196,9 @@ internal sealed class MnemonicNameRegistry
             names[slot] = name;
         }
 
-        var record = new MnemonicRecord(mnemonic, selector, _slotCount, [.. names.Select(name => name ?? bare)]);
+        var record = new MnemonicRecord(mnemonic, template?.Source, _slotCount,
+            [.. names.Select(name => name ?? bare)]);
         _slotCount += layout.Length;
         return record;
-    }
-
-    private static int CompareOrdinal(IReadOnlyList<string> x, IReadOnlyList<string> y)
-    {
-        return x.Zip(y).Select(pair => string.CompareOrdinal(pair.First, pair.Second))
-            .FirstOrDefault(result => result is not 0);
     }
 }

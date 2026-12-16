@@ -69,18 +69,10 @@ internal sealed class FormatterFormRegistry
         new(64, true, true)
     ];
 
-    // InstructionDefinitionTableComparer leaves out the encoding, since the registry keeps one set of rows per table,
-    // and the sets of this class hold the rows of all tables.
-    private static readonly Comparer<InstructionDefinition> RowComparer = Comparer<InstructionDefinition>.Create(
-        (x, y) => x.Encoding != y.Encoding
-            ? x.Encoding.CompareTo(y.Encoding)
-            : InstructionDefinitionTableComparer.Instance.Compare(x, y));
-
-    private readonly Dictionary<Syntax, SortedDictionary<InstructionDefinition, SizeDecision>> _decisions = [];
-    private readonly Dictionary<Syntax, SortedSet<InstructionDefinition>> _operandSizeFlags = [];
-    private readonly Dictionary<Syntax, SortedSet<InstructionDefinition>> _rexWFlags = [];
-    private readonly Dictionary<Syntax, SortedDictionary<InstructionDefinition, NameTemplate>> _templates = [];
-    private readonly Dictionary<Syntax, SortedDictionary<InstructionDefinition, IReadOnlyList<RowName>>> _names = [];
+    private readonly Dictionary<Syntax, Dictionary<InstructionDefinition, SizeDecision>> _decisions = [];
+    private readonly Dictionary<Syntax, Dictionary<SyntaxKeyword, HashSet<InstructionDefinition>>> _keywordFlags = [];
+    private readonly Dictionary<Syntax, Dictionary<InstructionDefinition, NameTemplate?>> _templates = [];
+    private readonly Dictionary<Syntax, Dictionary<InstructionDefinition, IReadOnlyList<RowName>>> _names = [];
 
     public void Initialize(DefinitionRegistry definitions, IEnumerable<SyntaxDefinition> syntaxes)
     {
@@ -110,7 +102,8 @@ internal sealed class FormatterFormRegistry
             // 2. The size decision, which a syntax with a parent takes from its parent.
             var decisions = parent is null
                 ? GetDecisions(syntaxInstances)
-                : new SortedDictionary<InstructionDefinition, SizeDecision>(_decisions[parent.Syntax], RowComparer);
+                : new Dictionary<InstructionDefinition, SizeDecision>(_decisions[parent.Syntax],
+                    ReferenceEqualityComparer.Instance);
 
             // 3. and 4. The rows whose text stays the same under a 66H prefix that changes what they do.
             var silentRows = GetSilentRows(syntaxInstances,
@@ -119,7 +112,8 @@ internal sealed class FormatterFormRegistry
 
             // 5. A syntax that derives letters writes the operand size of a silent row as a letter, except where the
             //    row has a memory or a relative operand.
-            var operandSizeFlags = new SortedSet<InstructionDefinition>(RowComparer);
+            var flags = Enum.GetValues<SyntaxKeyword>().ToDictionary(keyword => keyword,
+                _ => new HashSet<InstructionDefinition>(ReferenceEqualityComparer.Instance));
             foreach (var row in silentRows)
             {
                 if (syntax.DeriveSizeLetters && GetMemoryOperand(row) is null &&
@@ -129,12 +123,11 @@ internal sealed class FormatterFormRegistry
                 }
                 else if (keywords is not null)
                 {
-                    operandSizeFlags.Add(row);
+                    flags[SyntaxKeyword.Osz].Add(row);
                 }
             }
 
             // 6. The flags that the annotation sets by hand, for the syntax that it names alone.
-            var rexWFlags = new SortedSet<InstructionDefinition>(RowComparer);
             foreach (var (row, _) in rows)
             {
                 var annotation = row.GetAnnotation<AnnotationSyntax>();
@@ -147,7 +140,7 @@ internal sealed class FormatterFormRegistry
                             $"for the syntax {syntax.Syntax}, which has no prefix keywords.");
                     }
 
-                    (keyword is SyntaxKeyword.Osz ? operandSizeFlags : rexWFlags).Add(row);
+                    flags[keyword].Add(row);
                 }
 
                 if (annotation?.OperandOrder?.ContainsKey(syntax.Syntax) is true && syntax.OperandOrder is null)
@@ -159,10 +152,9 @@ internal sealed class FormatterFormRegistry
 
                 // The formatter takes the default operand size of a form from its machine mode, so a name or a
                 // keyword at the default operand size needs the map to agree with the mode.
-                var map = OperandSizeMaps[(int)row.OpsizeMap];
                 if ((decisions.GetValueOrDefault(row) is SizeDecision.Defaulted ||
-                     templates[row]?.Source is SizeSource.PrefixOsz || operandSizeFlags.Contains(row) ||
-                     rexWFlags.Contains(row)) && (map[0] != 16 || map[2] != 32))
+                     templates[row]?.Source is SizeSource.PrefixOsz || flags.Values.Any(set => set.Contains(row))) &&
+                    (GetDefaultOperandSize(row, 16) != 16 || GetDefaultOperandSize(row, 32) != 32))
                 {
                     throw new InvalidDataException(
                         $"Definition '{row.Mnemonic}' (opcode 0x{row.Opcode:X2}) depends on the default operand " +
@@ -194,21 +186,11 @@ internal sealed class FormatterFormRegistry
 
             if (keywords is not null)
             {
-                _operandSizeFlags.Add(syntax.Syntax, operandSizeFlags);
-                _rexWFlags.Add(syntax.Syntax, rexWFlags);
+                _keywordFlags.Add(syntax.Syntax, flags);
             }
 
-            var syntaxTemplates = new SortedDictionary<InstructionDefinition, NameTemplate>(RowComparer);
-            foreach (var (row, template) in templates)
-            {
-                if (template is not null)
-                {
-                    syntaxTemplates.Add(row, template);
-                }
-            }
-
-            _templates.Add(syntax.Syntax, syntaxTemplates);
-            _names.Add(syntax.Syntax, GetNames(syntaxInstances, templates, decisions, operandSizeFlags, rexWFlags));
+            _templates.Add(syntax.Syntax, templates);
+            _names.Add(syntax.Syntax, GetNames(syntaxInstances, templates, decisions, flags));
         }
     }
 
@@ -217,7 +199,7 @@ internal sealed class FormatterFormRegistry
     /// </summary>
     public static bool HasDefaultOperandSize64(InstructionDefinition row)
     {
-        return OperandSizeMaps[(int)row.OpsizeMap][4] is 64;
+        return GetDefaultOperandSize(row, 64) is 64;
     }
 
     /// <summary>
@@ -247,7 +229,7 @@ internal sealed class FormatterFormRegistry
     /// </summary>
     public bool HasOperandSizeFlag(Syntax syntax, InstructionDefinition row)
     {
-        return _operandSizeFlags[syntax].Contains(row);
+        return _keywordFlags[syntax][SyntaxKeyword.Osz].Contains(row);
     }
 
     /// <summary>
@@ -255,7 +237,7 @@ internal sealed class FormatterFormRegistry
     /// </summary>
     public bool HasRexWFlag(Syntax syntax, InstructionDefinition row)
     {
-        return _rexWFlags[syntax].Contains(row);
+        return _keywordFlags[syntax][SyntaxKeyword.RexW].Contains(row);
     }
 
     /// <summary>
@@ -263,7 +245,13 @@ internal sealed class FormatterFormRegistry
     /// </summary>
     public bool HasKeywords(Syntax syntax)
     {
-        return _operandSizeFlags.ContainsKey(syntax);
+        return _keywordFlags.ContainsKey(syntax);
+    }
+
+    // The column of a mode without a prefix holds the default operand size of the mode.
+    private static int GetDefaultOperandSize(InstructionDefinition row, int mode)
+    {
+        return OperandSizeMaps[(int)row.OpsizeMap][mode switch { 16 => 0, 32 => 2, _ => 4 }];
     }
 
     private static NameTemplate? GetTemplate(InstructionDefinition row, SyntaxDefinition syntax,
@@ -364,18 +352,19 @@ internal sealed class FormatterFormRegistry
         return operand.Width32 is 0 or >= 16 ? "vector" : "general";
     }
 
-    private static SortedDictionary<InstructionDefinition, IReadOnlyList<RowName>> GetNames(
+    private static Dictionary<InstructionDefinition, IReadOnlyList<RowName>> GetNames(
         List<SyntaxInstance> syntaxInstances, Dictionary<InstructionDefinition, NameTemplate?> templates,
-        SortedDictionary<InstructionDefinition, SizeDecision> decisions,
-        SortedSet<InstructionDefinition> operandSizeFlags, SortedSet<InstructionDefinition> rexWFlags)
+        Dictionary<InstructionDefinition, SizeDecision> decisions,
+        Dictionary<SyntaxKeyword, HashSet<InstructionDefinition>> flags)
     {
-        var names = new SortedDictionary<InstructionDefinition, IReadOnlyList<RowName>>(RowComparer);
-        foreach (var group in syntaxInstances.GroupBy(instance => instance.Instance.Row))
+        var names = new Dictionary<InstructionDefinition, IReadOnlyList<RowName>>(ReferenceEqualityComparer.Instance);
+        foreach (var group in syntaxInstances.GroupBy<SyntaxInstance, InstructionDefinition>(
+                     instance => instance.Instance.Row, ReferenceEqualityComparer.Instance))
         {
             var row = group.Key;
             names.Add(row, templates[row] is { } template
                 ? [.. group.Select(instance => GetName(instance, template, decisions.GetValueOrDefault(row),
-                    operandSizeFlags.Contains(row), rexWFlags.Contains(row))).Distinct()]
+                    flags[SyntaxKeyword.Osz].Contains(row), flags[SyntaxKeyword.RexW].Contains(row))).Distinct()]
                 : [new RowName(null, row.Mnemonic)]);
         }
 
@@ -414,10 +403,10 @@ internal sealed class FormatterFormRegistry
         return operandSize != instance.OperandSize && width is not 0 ? width * 8 : instance.MemorySize;
     }
 
-    private static SortedDictionary<InstructionDefinition, SizeDecision> GetDecisions(
+    private static Dictionary<InstructionDefinition, SizeDecision> GetDecisions(
         List<SyntaxInstance> syntaxInstances)
     {
-        var decisions = new SortedDictionary<InstructionDefinition, SizeDecision>(RowComparer);
+        var decisions = new Dictionary<InstructionDefinition, SizeDecision>(ReferenceEqualityComparer.Instance);
 
         var neededRows = syntaxInstances
             .Where(instance => instance.Instance.MemorySize is not null)
@@ -441,7 +430,7 @@ internal sealed class FormatterFormRegistry
 
     // The text of the syntax holds the size of the memory operand where the syntax writes it.
     private static string GetSyntaxText(SyntaxInstance instance, SyntaxDefinition syntax,
-        IReadOnlyList<int>? typecastSizes, SortedDictionary<InstructionDefinition, SizeDecision> decisions,
+        IReadOnlyList<int>? typecastSizes, Dictionary<InstructionDefinition, SizeDecision> decisions,
         NameTemplate? template)
     {
         var row = instance.Instance.Row;
@@ -458,14 +447,14 @@ internal sealed class FormatterFormRegistry
         return written ? $"{instance.Text} {size}" : instance.Text;
     }
 
-    private static SortedSet<InstructionDefinition> GetSilentRows(List<SyntaxInstance> instances,
+    private static HashSet<InstructionDefinition> GetSilentRows(List<SyntaxInstance> instances,
         Func<SyntaxInstance, string> getSyntaxText)
     {
         var withoutPrefix = instances
             .Where(instance => !instance.Instance.State.Has66 && !instance.Instance.State.HasRexW)
             .ToLookup(getSyntaxText);
 
-        var silentRows = new SortedSet<InstructionDefinition>(RowComparer);
+        var silentRows = new HashSet<InstructionDefinition>(ReferenceEqualityComparer.Instance);
         foreach (var instance in instances.Where(i => i.Instance.State.Has66 && !i.Instance.State.HasRexW))
         {
             var changesSilently = withoutPrefix[getSyntaxText(instance)].Any(other =>
@@ -530,7 +519,7 @@ internal sealed class FormatterFormRegistry
                 hasInstance = true;
                 var map = OperandSizeMaps[(int)row.OpsizeMap];
                 var operandSize = map[column];
-                var defaultOperandSize = map[state.Mode switch { 16 => 0, 32 => 2, _ => 4 }];
+                var defaultOperandSize = GetDefaultOperandSize(row, state.Mode);
                 var operands = string.Concat(visibleOperands.Select(operand => " " + GetClass(operand, operandSize)));
 
                 Instance Create(string text, int? memorySize)
