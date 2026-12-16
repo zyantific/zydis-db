@@ -30,6 +30,7 @@ public sealed class ZydisGenerator
     private readonly RelativeInfoRegistry _relativeInfoRegistry = new();
     private readonly FormatterStringsRegistry _formatterStringsRegistry = new();
     private readonly List<SyntaxDefinition> _syntaxes = [];
+    private readonly FormatterFormRegistry _formatterFormRegistry = new();
 
     /// <summary>
     /// The variable-position construction statistics from the most recent <see cref="ReadDefinitionsAsync"/>;
@@ -84,6 +85,7 @@ public sealed class ZydisGenerator
         }
 
         _formatterStringsRegistry.AddPrefixKeywords(_syntaxes);
+        _formatterFormRegistry.Initialize(_definitionRegistry, _syntaxes);
     }
 
     public async Task GenerateDataTablesAsync(string outputDirectory, CancellationToken cancellationToken = default)
