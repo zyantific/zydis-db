@@ -108321,6 +108321,7 @@
         "width64": 1
       }
     ],
+    "opsize_map": "force64",
     "flags": [
       "short_branch"
     ],
@@ -108402,6 +108403,7 @@
         "width64": 1
       }
     ],
+    "opsize_map": "force64",
     "flags": [
       "short_branch"
     ],
