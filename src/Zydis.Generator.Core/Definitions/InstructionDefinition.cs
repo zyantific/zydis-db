@@ -12,21 +12,19 @@ using Zydis.Generator.Enums;
 
 namespace Zydis.Generator.Core.Definitions;
 
-[Emittable(3, "operand_reference")]
-[Emittable(6, "flags_reference")]
-[Emittable(7, "requires_protected_mode")]
-[Emittable(8, "no_compat_mode")]
-[Emittable(9, "category")]
-[Emittable(10, "isa_set")]
-[Emittable(11, "isa_ext")]
-[Emittable(12, "branch_type")]
-[Emittable(14, "op_reg")]
-[Emittable(15, "op_rm")]
-[Emittable(16, "cpu_state")]
-[Emittable(17, "fpu_state")]
-[Emittable(18, "xmm_state")]
-[Emittable(19, "accepts_segment")]
-[Emittable(20, "is_privileged")]
+[Emittable(1, "op_reg")]
+[Emittable(2, "operand_reference")]
+[Emittable(3, "accepts_segment")]
+[Emittable(4, "category")]
+[Emittable(5, "requires_protected_mode")]
+[Emittable(6, "isa_set")]
+[Emittable(7, "flags_reference")]
+[Emittable(8, "isa_ext")]
+[Emittable(9, "no_compat_mode")]
+[Emittable(11, "is_privileged")]
+[Emittable(12, "op_rm")]
+[Emittable(13, "branch_type")]
+[Emittable(14, "states")]
 public sealed record InstructionDefinition
 {
     [Emittable(0)]
@@ -52,17 +50,17 @@ public sealed record InstructionDefinition
     public InstructionEvexInfo? Evex { get; init; }
     public InstructionMvexInfo? Mvex { get; init; }
 
-    [Emittable(4, "operand_size_map")]
+    [Emittable(18, "operand_size_map")]
     public OperandSizeMap OpsizeMap { get; init; }
 
-    [Emittable(5, "address_size_map")]
+    [Emittable(15, "address_size_map")]
     public AddressSizeMap AdsizeMap { get; init; }
 
     public IReadOnlyList<InstructionOperand>? Operands { get; init; }
 
     public PrefixFlags PrefixFlags { get; init; }
 
-    [Emittable(13, "exception_class")]
+    [Emittable(10, "exception_class")]
     public ExceptionClass? ExceptionClass { get; init; }
 
     public InstructionFlagsEnum Flags { get; init; }
@@ -75,10 +73,10 @@ public sealed record InstructionDefinition
 
     public IEnumerable<InstructionOperand> AllOperands => [.. Operands ?? [], .. AffectedFlags?.GetFlagsRegisterOperands() ?? []];
 
-    [Emittable(1, "operand_count")]
+    [Emittable(16, "operand_count")]
     public int NumberOfOperands => AllOperands.Count();
 
-    [Emittable(2, "operand_count_visible")]
+    [Emittable(17, "operand_count_visible")]
     public int NumberOfVisibleOperands => (Operands is null) ? 0 : Operands.TakeWhile(x => x.Visibility is not OperandVisibility.Hidden).Count();
 
     public bool HasAnnotation<T>() => Annotations?.Any(x => x.GetType() == typeof(T)) ?? false;

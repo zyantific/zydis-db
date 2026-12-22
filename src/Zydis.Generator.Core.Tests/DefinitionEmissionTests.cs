@@ -63,6 +63,28 @@ public class DefinitionEmissionTests
         Assert.False(DefinitionEmitter.HasApxNfCheck(definition));
     }
 
+    [Fact]
+    public void GetAcceptedPrefixes_UsesTheBitOrderOfTheZydisAttributes()
+    {
+        var definition = CreateDefinition(null) with
+        {
+            PrefixFlags = PrefixFlags.AcceptsLOCK | PrefixFlags.AcceptsLocklessHLE | PrefixFlags.AcceptsNOTRACK
+        };
+
+        Assert.Equal(0x281, DefinitionEmitter.GetAcceptedPrefixes(definition));
+    }
+
+    [Fact]
+    public void GetStates_UsesTheBitOrderOfTheZydisAttributes()
+    {
+        var definition = CreateDefinition(null) with
+        {
+            Flags = InstructionFlagsEnum.StateCPU_CR | InstructionFlagsEnum.StateFPU_CW | InstructionFlagsEnum.StateXMM_CR
+        };
+
+        Assert.Equal(0x19, DefinitionEmitter.GetStates(definition));
+    }
+
     private static InstructionDefinition CreateDefinition(IReadOnlyDictionary<string, string>? filters)
     {
         return new InstructionDefinition

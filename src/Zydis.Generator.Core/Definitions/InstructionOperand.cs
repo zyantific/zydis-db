@@ -30,7 +30,7 @@ public sealed class InstructionOperand :
 
     public OperandEncoding Encoding { get; init; }
 
-    [Emittable(3)]
+    [Emittable(5)]
     public ElementType ElementType { get; init; }
 
     public ScaleFactor ScaleFactor { get; init; }
@@ -42,11 +42,11 @@ public sealed class InstructionOperand :
     [JsonPropertyName("visible")]
     public bool? IsVisible { get; init; }
 
-    [Emittable(4, "is_multisource4")]
+    [Emittable(3, "is_multisource4")]
     [JsonPropertyName("is_multisource4")]
     public bool IsMultiSource4 { get; init; }
 
-    [Emittable(5, "ignore_seg_override")]
+    [Emittable(4, "ignore_seg_override")]
     [JsonPropertyName("ignore_seg_override")]
     public bool IgnoreSegmentOverride { get; init; }
 

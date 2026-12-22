@@ -58,16 +58,7 @@ internal static class DefinitionEmitter
             string[] extraFields = encoding switch
             {
                 InstructionEncoding.Default => [
-                    "accepts_LOCK",
-                    "accepts_REP",
-                    "accepts_REPEREPZ",
-                    "accepts_REPNEREPNZ",
-                    "accepts_BOUND",
-                    "accepts_XACQUIRE",
-                    "accepts_XRELEASE",
-                    "accepts_NOTRACK",
-                    "accepts_hle_without_lock",
-                    "accepts_branch_hints",
+                    "accepts",
                     "mandatory_prefix"],
                 InstructionEncoding.VEX => [.. baseVectorFields, "broadcast"],
                 InstructionEncoding.EVEX => [
@@ -101,26 +92,24 @@ internal static class DefinitionEmitter
             {
                 var definitionEntry = definitionWriter.CreateObjectWriter(definitionDeclaration)
                     .WriteExpression("mnemonic", "ZYDIS_MNEMONIC_{0}", definition.Mnemonic.ToUpperInvariant())
+                    .WriteExpression("op_reg", GetRegisterConstraint(definition.Operands, OperandEncoding.ModrmReg))
+                    .Conditional().WriteInteger("operand_reference", operandsRegistry.GetOperandsIndex(definition), 4, true)
+                    .Conditional().WriteBool("accepts_segment", AcceptsSegment(definition))
+                    .Conditional().WriteExpression("category", "ZYDIS_CATEGORY_{0}", definition.MetaInfo.Category.ToUpperInvariant())
+                    .WriteBool("requires_protected_mode", definition.Flags.HasFlag(InstructionFlagsEnum.ProtectedMode))
+                    .Conditional().WriteExpression("isa_set", "ZYDIS_ISA_SET_{0}", definition.MetaInfo.IsaSet.ToUpperInvariant())
+                    .Conditional().WriteInteger("flags_reference", accessedFlagsRegistry.GetAccessedFlagsId(definition), 2, true)
+                    .Conditional().WriteExpression("isa_ext", "ZYDIS_ISA_EXT_{0}", definition.MetaInfo.IsaExtension.ToUpperInvariant())
+                    .WriteBool("no_compat_mode", definition.Flags.HasFlag(InstructionFlagsEnum.NoCompatMode))
+                    .Conditional().WriteExpression("exception_class", "ZYDIS_EXCEPTION_CLASS_{0}", (definition.ExceptionClass ?? ExceptionClass.None).ToZydisString())
+                    .Conditional().WriteBool("is_privileged", definition.Cpl is 0)
+                    .WriteExpression("op_rm", GetRegisterConstraint(definition.Operands, OperandEncoding.ModrmRm))
+                    .Conditional().WriteExpression("branch_type", definition.GetBranchType().ToZydisString())
+                    .Conditional().WriteInteger("states", GetStates(definition), 2, true)
+                    .WriteInteger("address_size_map", (int)definition.AdsizeMap)
                     .Conditional().WriteInteger("operand_count", definition.NumberOfOperands)
                     .Conditional().WriteInteger("operand_count_visible", definition.NumberOfVisibleOperands)
-                    .Conditional().WriteInteger("operand_reference", operandsRegistry.GetOperandsIndex(definition), 4, true)
-                    .WriteInteger("operand_size_map", (int)definition.OpsizeMap)
-                    .WriteInteger("address_size_map", (int)definition.AdsizeMap)
-                    .Conditional().WriteInteger("flags_reference", accessedFlagsRegistry.GetAccessedFlagsId(definition), 2, true)
-                    .WriteBool("requires_protected_mode", definition.Flags.HasFlag(InstructionFlagsEnum.ProtectedMode))
-                    .WriteBool("no_compat_mode", definition.Flags.HasFlag(InstructionFlagsEnum.NoCompatMode))
-                    .Conditional().WriteExpression("category", "ZYDIS_CATEGORY_{0}", definition.MetaInfo.Category.ToUpperInvariant())
-                    .Conditional().WriteExpression("isa_set", "ZYDIS_ISA_SET_{0}", definition.MetaInfo.IsaSet.ToUpperInvariant())
-                    .Conditional().WriteExpression("isa_ext", "ZYDIS_ISA_EXT_{0}", definition.MetaInfo.IsaExtension.ToUpperInvariant())
-                    .Conditional().WriteExpression("branch_type", definition.GetBranchType().ToZydisString())
-                    .Conditional().WriteExpression("exception_class", "ZYDIS_EXCEPTION_CLASS_{0}", (definition.ExceptionClass ?? ExceptionClass.None).ToZydisString())
-                    .WriteExpression("op_reg", GetRegisterConstraint(definition.Operands, OperandEncoding.ModrmReg))
-                    .WriteExpression("op_rm", GetRegisterConstraint(definition.Operands, OperandEncoding.ModrmRm))
-                    .Conditional().WriteExpression("cpu_state", "ZYDIS_RW_ACTION_{0}", GetCpuState(definition))
-                    .Conditional().WriteExpression("fpu_state", "ZYDIS_RW_ACTION_{0}", GetFpuState(definition))
-                    .Conditional().WriteExpression("xmm_state", "ZYDIS_RW_ACTION_{0}", GetXmmState(definition))
-                    .Conditional().WriteBool("accepts_segment", AcceptsSegment(definition))
-                    .Conditional().WriteBool("is_privileged", definition.Cpl is 0);
+                    .WriteInteger("operand_size_map", (int)definition.OpsizeMap);
 
                 if (encoding is InstructionEncoding.VEX or InstructionEncoding.EVEX or InstructionEncoding.MVEX or InstructionEncoding.XOP)
                 {
@@ -139,16 +128,7 @@ internal static class DefinitionEmitter
                 {
                     case InstructionEncoding.Default:
                         definitionEntry
-                            .WriteBool("accepts_LOCK", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsLOCK))
-                            .Conditional().WriteBool("accepts_REP", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsREP))
-                            .Conditional().WriteBool("accepts_REPEREPZ", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsREPEREPZ))
-                            .Conditional().WriteBool("accepts_REPNEREPNZ", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsREPNEREPNZ))
-                            .Conditional().WriteBool("accepts_BOUND", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsBOUND))
-                            .Conditional().WriteBool("accepts_XACQUIRE", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsXACQUIRE))
-                            .Conditional().WriteBool("accepts_XRELEASE", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsXRELEASE))
-                            .Conditional().WriteBool("accepts_NOTRACK", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsNOTRACK))
-                            .Conditional().WriteBool("accepts_hle_without_lock", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsLocklessHLE))
-                            .Conditional().WriteBool("accepts_branch_hints", definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsBranchHints))
+                            .WriteExpression("accepts", "ZYDIS_ACCEPTS(0x{0:X3})", GetAcceptedPrefixes(definition))
                             .WriteInteger("mandatory_prefix", GetMandatoryPrefixEncoding(definition));
                         break;
                     case InstructionEncoding.VEX:
@@ -240,67 +220,36 @@ internal static class DefinitionEmitter
 
         return "0";
     }
-    private static string GetCpuState(InstructionDefinition definition)
+
+    internal static int GetStates(InstructionDefinition definition)
     {
-        if (definition.Flags.HasFlag(InstructionFlagsEnum.StateCPU_CR) &&
-            definition.Flags.HasFlag(InstructionFlagsEnum.StateCPU_CW))
-        {
-            return "READWRITE";
-        }
-
-        if (definition.Flags.HasFlag(InstructionFlagsEnum.StateCPU_CR))
-        {
-            return "READ";
-        }
-
-        if (definition.Flags.HasFlag(InstructionFlagsEnum.StateCPU_CW))
-        {
-            return "WRITE";
-        }
-
-        return "NONE";
+        return ToBit(definition.Flags.HasFlag(InstructionFlagsEnum.StateCPU_CR), 0) |
+               ToBit(definition.Flags.HasFlag(InstructionFlagsEnum.StateCPU_CW), 1) |
+               ToBit(definition.Flags.HasFlag(InstructionFlagsEnum.StateFPU_CR), 2) |
+               ToBit(definition.Flags.HasFlag(InstructionFlagsEnum.StateFPU_CW), 3) |
+               ToBit(definition.Flags.HasFlag(InstructionFlagsEnum.StateXMM_CR), 4) |
+               ToBit(definition.Flags.HasFlag(InstructionFlagsEnum.StateXMM_CW), 5);
     }
 
-    private static string GetFpuState(InstructionDefinition definition)
+    // The bits follow the order of the `ZYDIS_ATTRIB_ACCEPTS_*` attributes of Zydis, which differs from the order of
+    // `PrefixFlags`. Zydis shifts the value into its attributes as a whole.
+    internal static int GetAcceptedPrefixes(InstructionDefinition definition)
     {
-        if (definition.Flags.HasFlag(InstructionFlagsEnum.StateFPU_CR) &&
-            definition.Flags.HasFlag(InstructionFlagsEnum.StateFPU_CW))
-        {
-            return "READWRITE";
-        }
-
-        if (definition.Flags.HasFlag(InstructionFlagsEnum.StateFPU_CR))
-        {
-            return "READ";
-        }
-
-        if (definition.Flags.HasFlag(InstructionFlagsEnum.StateFPU_CW))
-        {
-            return "WRITE";
-        }
-
-        return "NONE";
+        return ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsLOCK), 0) |
+               ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsREP), 1) |
+               ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsREPEREPZ), 2) |
+               ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsREPNEREPNZ), 3) |
+               ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsBOUND), 4) |
+               ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsXACQUIRE), 5) |
+               ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsXRELEASE), 6) |
+               ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsLocklessHLE), 7) |
+               ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsBranchHints), 8) |
+               ToBit(definition.PrefixFlags.HasFlag(PrefixFlags.AcceptsNOTRACK), 9);
     }
 
-    private static string GetXmmState(InstructionDefinition definition)
+    private static int ToBit(bool value, int bit)
     {
-        if (definition.Flags.HasFlag(InstructionFlagsEnum.StateXMM_CR) &&
-            definition.Flags.HasFlag(InstructionFlagsEnum.StateXMM_CW))
-        {
-            return "READWRITE";
-        }
-
-        if (definition.Flags.HasFlag(InstructionFlagsEnum.StateXMM_CR))
-        {
-            return "READ";
-        }
-
-        if (definition.Flags.HasFlag(InstructionFlagsEnum.StateXMM_CW))
-        {
-            return "WRITE";
-        }
-
-        return "NONE";
+        return value ? 1 << bit : 0;
     }
 
     private static bool AcceptsSegment(InstructionDefinition definition)
