@@ -92,7 +92,7 @@ internal static class DefinitionEmitter
             {
                 var definitionEntry = definitionWriter.CreateObjectWriter(definitionDeclaration)
                     .WriteExpression("mnemonic", "ZYDIS_MNEMONIC_{0}", definition.Mnemonic.ToUpperInvariant())
-                    .WriteExpression("op_reg", GetRegisterConstraint(definition.Operands, OperandEncoding.ModrmReg))
+                    .Conditional().WriteInteger("operand_count", definition.NumberOfOperands)
                     .Conditional().WriteInteger("operand_reference", operandsRegistry.GetOperandsIndex(definition), 4, true)
                     .Conditional().WriteBool("accepts_segment", AcceptsSegment(definition))
                     .Conditional().WriteExpression("category", "ZYDIS_CATEGORY_{0}", definition.MetaInfo.Category.ToUpperInvariant())
@@ -107,7 +107,7 @@ internal static class DefinitionEmitter
                     .Conditional().WriteExpression("branch_type", definition.GetBranchType().ToZydisString())
                     .Conditional().WriteInteger("states", GetStates(definition), 2, true)
                     .WriteInteger("address_size_map", (int)definition.AdsizeMap)
-                    .Conditional().WriteInteger("operand_count", definition.NumberOfOperands)
+                    .WriteExpression("op_reg", GetRegisterConstraint(definition.Operands, OperandEncoding.ModrmReg))
                     .Conditional().WriteInteger("operand_count_visible", definition.NumberOfVisibleOperands)
                     .WriteInteger("operand_size_map", (int)definition.OpsizeMap);
 

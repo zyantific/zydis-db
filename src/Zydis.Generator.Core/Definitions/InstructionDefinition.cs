@@ -12,7 +12,6 @@ using Zydis.Generator.Enums;
 
 namespace Zydis.Generator.Core.Definitions;
 
-[Emittable(1, "op_reg")]
 [Emittable(2, "operand_reference")]
 [Emittable(3, "accepts_segment")]
 [Emittable(4, "category")]
@@ -25,6 +24,7 @@ namespace Zydis.Generator.Core.Definitions;
 [Emittable(12, "op_rm")]
 [Emittable(13, "branch_type")]
 [Emittable(14, "states")]
+[Emittable(16, "op_reg")]
 public sealed record InstructionDefinition
 {
     [Emittable(0)]
@@ -73,7 +73,7 @@ public sealed record InstructionDefinition
 
     public IEnumerable<InstructionOperand> AllOperands => [.. Operands ?? [], .. AffectedFlags?.GetFlagsRegisterOperands() ?? []];
 
-    [Emittable(16, "operand_count")]
+    [Emittable(1, "operand_count")]
     public int NumberOfOperands => AllOperands.Count();
 
     [Emittable(17, "operand_count_visible")]
