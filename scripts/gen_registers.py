@@ -232,7 +232,7 @@ class Generator():
     @staticmethod
     def __generate_reg_lookup(reg_classes, output_dir):
         fn_table = os.path.join(output_dir, 'src/Generated/RegisterLookup.inc')
-        with _ZydisTableWriter('REG_LOOKUP', 'ZydisRegisterLookupItem', fn_table) as w:
+        with _ZydisTableWriter('REG_LOOKUP', 'ZydisRegisterLookupItem', fn_table, is_static=False) as w:
             w.emit_value('/* NONE       */ { ZYDIS_REGCLASS_INVALID, -1, 0, 0 }') # none
             for reg_class in reg_classes:
                 if not reg_class.name_zydis:
@@ -253,7 +253,7 @@ class Generator():
     @staticmethod
     def __generate_reg_class_lookup(reg_classes, output_dir):
         fn_table = os.path.join(output_dir, 'src/Generated/RegisterClassLookup.inc')
-        with _ZydisTableWriter('REG_CLASS_LOOKUP', 'ZydisRegisterClassLookupItem', fn_table) as w:
+        with _ZydisTableWriter('REG_CLASS_LOOKUP', 'ZydisRegisterClassLookupItem', fn_table, is_static=False) as w:
             w.emit_value('/* INVALID */ { ZYDIS_REGISTER_NONE, ZYDIS_REGISTER_NONE, 0, 0 }') # none
             for reg_class in reg_classes:
                 if not reg_class.name_zydis:
