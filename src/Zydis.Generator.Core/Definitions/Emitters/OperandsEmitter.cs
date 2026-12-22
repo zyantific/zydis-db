@@ -39,9 +39,9 @@ internal static class OperandsEmitter
                 .WriteExpression("type", "ZYDIS_SEMANTIC_OPTYPE_{0}", operand.Type.ToZydisString())
                 .WriteExpression("visibility", "ZYDIS_OPERAND_VISIBILITY_{0}", operand.Visibility.ToZydisString())
                 .WriteExpression("actions", "ZYDIS_OPERAND_ACTION_{0}", operand.Access.ToZydisString())
-                .WriteExpression("element_type", operand.ElementType.ToZydisString())
                 .WriteBool("is_multisource4", operand.IsMultiSource4)
                 .WriteBool("ignore_seg_override", operand.IgnoreSegmentOverride)
+                .WriteExpression("element_type", operand.ElementType.ToZydisString())
                 .WriteInteger("size_reference", sizes.BinarySearch(OperandsRegistry.GetSizeTable(operand)), 2, true)
                 .WriteInteger("details_reference", details.BinarySearch(OperandsRegistry.GetDetails(operand)), 2, true);
 
